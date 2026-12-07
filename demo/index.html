@@ -104,7 +104,7 @@ function home(){
   <section><div class="sectiontitle"><h2>С чего начать?</h2></div><div class="home-roles">${roles.map(([symbol,title,desc,cta])=>`<article><span class="home-icon">${icon(symbol)}</span><h3>${title}</h3><p>${desc}</p>${cta}</article>`).join('')}</div></section>
   <section class="home-faq"><div class="eyebrow">Помощь</div><h2>Частые вопросы</h2>${faq.map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</section>`;
 }
-function render(){const [p,id]=location.hash.slice(1).split('/');page=p||'home';const pages={home,feed,catalog:()=>directory(false),nurseries:()=>directory(true),nursery:()=>nurseryPage(id),lot:()=>lotPage(id),rides,profile,inbox};if(!Object.hasOwn(pages,page))page='home';chrome();pages[page]()}
+function render(){const [p,id]=location.hash.slice(1).split('/');page=p||'home';const pages={home,feed,catalog:()=>directory(false),nurseries:()=>directory(true),nursery:()=>nurseryPage(id),lot:()=>lotPage(id),rides,profile,inbox};if(globalThis.pagesAccount){pages.profile=pages.inbox=globalThis.pagesAccount}if(!Object.hasOwn(pages,page))page='home';chrome();pages[page]()}
 function dialog(title,html,state={}){view=state;body.innerHTML=`<div class="modaltop"><h2>${esc(title)}</h2><button class="iconbtn" aria-label="Закрыть" data-act="close">${icon('x')}</button></div>${html}<p class="error" id="err" role="alert"></p>`;modal.setAttribute('aria-label',title);if(!modal.open)modal.showModal()}
 modal.addEventListener('close',()=>{if(!modal.open)view=null});modal.onclick=e=>{if(e.target===modal){const b=modal.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close()}};
 function details(id){go('lot/'+id)}
