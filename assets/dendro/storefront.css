@@ -165,7 +165,54 @@ html main:has(> .market-home) {
   inset: 0 0 0 auto;
   object-fit: cover;
   object-position: 62% 48%;
-  border-radius: 50% 0 0 22% / 100% 0 0 20%;
+  border-radius: 22% 0 0 18% / 68% 0 0 36%;
+}
+/* The foreground layer isolates the nearest leaves from the same nursery photo. */
+.market-hero-branch {
+  display: none;
+  position: absolute;
+  z-index: -1;
+  inset: -26px auto auto 8%;
+  width: 89%;
+  height: auto;
+  pointer-events: none;
+  transform: rotate(-12deg);
+  transform-origin: 55% 0;
+  clip-path: shape(
+    from 44.28% 0.00%,
+    line to 52.22% 0.00%,
+    curve to 51.06% 4.50% with 51.94% 1.75% / 51.50% 3.46%,
+    curve to 48.75% 6.92% with 50.50% 5.79% / 49.61% 5.96%,
+    curve to 47.06% 9.38% with 48.00% 7.58% / 47.50% 8.38%,
+    curve to 46.28% 7.83% with 46.94% 8.67% / 46.64% 8.25%,
+    curve to 45.56% 4.46% with 45.86% 7.08% / 45.75% 5.62%,
+    curve to 43.28% 5.54% with 44.81% 5.04% / 44.11% 4.50%,
+    curve to 40.44% 8.62% with 42.53% 6.67% / 41.64% 7.46%,
+    curve to 41.25% 5.50% with 40.36% 8.08% / 40.58% 6.71%,
+    curve to 43.22% 2.92% with 41.94% 4.38% / 42.50% 4.00%,
+    curve to 44.28% 0.00% with 43.78% 2.04% / 44.11% 0.92%,
+    close,
+    move to 55.39% 0.00%,
+    line to 64.50% 0.00%,
+    curve to 63.86% 4.67% with 64.56% 1.83% / 64.08% 3.00%,
+    curve to 62.75% 6.17% with 63.56% 5.71% / 63.14% 6.04%,
+    curve to 61.58% 4.33% with 62.50% 5.42% / 62.17% 4.83%,
+    curve to 60.58% 5.00% with 61.06% 4.04% / 60.83% 4.54%,
+    curve to 60.08% 3.67% with 60.56% 3.96% / 60.44% 3.42%,
+    curve to 59.33% 6.17% with 59.78% 4.29% / 59.61% 5.25%,
+    curve to 57.75% 7.17% with 58.89% 6.92% / 58.28% 6.54%,
+    curve to 55.86% 8.92% with 57.03% 7.58% / 56.67% 8.17%,
+    curve to 55.22% 6.33% with 55.75% 7.62% / 55.33% 7.21%,
+    curve to 54.83% 3.33% with 54.97% 5.46% / 54.75% 4.50%,
+    curve to 54.83% 1.17% with 54.42% 2.83% / 54.50% 2.08%,
+    curve to 55.39% 0.00% with 55.00% 0.50% / 55.25% 0.17%,
+    close
+  );
+}
+@supports (clip-path: shape(from 0 0, line to 100% 0, line to 100% 100%, close)) {
+  @media (min-width: 761px) {
+    .market-hero-branch { display: block; }
+  }
 }
 .market-eyebrow {
   color: var(--green);
@@ -402,7 +449,7 @@ html main:has(> .market-home) {
     color: var(--ink);
   }
   #dock.dock button.on { box-shadow: inset 0 -3px var(--green); background: var(--surface); color: var(--green); }
-  #dock.dock [data-id="profile"] { display: none; }
+  #dock.dock [data-id="profile"], #dock.dock .market-dock-create { display: none; }
 }
 @media (min-width: 1101px) and (max-height: 940px) {
   .market-header .market-topbar { min-height: 68px; }
@@ -443,19 +490,40 @@ html main:has(> .market-home) {
   #dock.dock {
     display: grid;
     grid-template-columns: repeat(5,minmax(0,1fr));
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: 100%;
+    align-items: end;
+    left: 12px;
+    right: 12px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: auto;
     transform: none;
-    padding: 5px 4px max(5px,env(safe-area-inset-bottom));
-    border-radius: 0;
-    border-width: 1px 0 0;
+    padding: 2px 4px 8px;
+    border-radius: 18px;
+    border-width: 1px;
   }
-  #dock.dock button { width: auto; min-height: 45px; padding: 4px 1px; font-size: 10px; }
-  #dock .ico { width: 21px; height: 21px; }
+  #dock.dock button {
+    width: auto;
+    min-width: 0;
+    min-height: 54px;
+    justify-content: flex-end;
+    gap: 4px;
+    padding: 3px 0;
+    font-size: clamp(10px, 2.9vw, 13px);
+    font-weight: 750;
+    white-space: nowrap;
+  }
+  #dock .ico { width: 22px; height: 22px; }
+  #dock.dock button.on { background: transparent; }
+  #dock .market-dock-plus {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--d-brand);
+  }
+  #dock .market-dock-plus .market-icon { width: 19px; height: 19px; }
   #dock .market-nav-mobile { display: inline; }
-  #dock .market-nav-desktop { display: none; }
+  #dock .market-nav-desktop, #dock.dock [data-id="home"] { display: none; }
 
   .market-hero { min-height: 0; border-radius: 0 0 var(--d-radius-lg) var(--d-radius-lg); }
   .market-hero-copy { width: 100%; padding: 22px 17px 18px; }

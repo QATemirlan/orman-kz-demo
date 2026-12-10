@@ -145,7 +145,7 @@ const esc = x => String(x ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 const icons={feed:'M3 5h18v15H3z M7 9h4v6H7z M14 9h4 M14 13h4 M7 17h11', home:'M3 10l9-7 9 7v11h-7v-6h-4v6H3z', catalog:'M3 4h7v7H3z M14 4h7v7h-7z M3 15h7v6H3z M14 15h7v6h-7z', plus:'M12 4v16 M4 12h16', rides:'M2 5h12v12H2z M14 9h4l4 5v3h-8 M5 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M16 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0',profile:'M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M4 21a8 8 0 0 1 16 0',msg:'M3 4h18v13H9l-6 4z M7 9h10 M7 12h7',sun:'M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M12 1v3 M12 20v3 M1 12h3 M20 12h3 M4 4l2 2 M18 18l2 2 M4 20l2-2 M18 6l2-2',moon:'M20 16A9 9 0 0 1 8 4a9 9 0 1 0 12 12z',search:'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0 M15 15l6 6',pin:'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z M10 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0',tree:'M12 2 6 9h3l-5 6h3l-4 4h18l-4-4h3l-5-6h3z M12 19v4',leaf:'M4 18C1 9 9 5 21 3c0 11-5 18-14 15 M3 22l13-14',x:'M6 6l12 12 M6 18 18 6'};
 const icon=k=>`<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`;
 const groups=['Хвойные','Лиственные','Кустарники'];
-const navs=[['home','Главная'],['feed','Заявки'],['catalog','Каталог'],['rides','Попутки'],['profile','Профиль']];
+const navs=[['home','Главная'],['feed','Заявки'],['catalog','Каталог'],['plus','Разместить'],['rides','Попутки'],['profile','Профиль']];
 const money=n=>Number(n).toLocaleString('ru-RU')+' ₸';
 const fmt=s=>new Date(s+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
 const unread=c=>c.messages.filter(m=>m.from!==db.me&&!m.read).length;
@@ -179,6 +179,8 @@ function chrome(){
   dock.className='dock';
   dock.dataset.page=page;
   dock.innerHTML=navs.map(([k,title])=>{
+    if(k==='plus')return `<button class="market-dock-create" data-act="create" data-id="plus">
+      <span class="market-dock-plus">${marketIcon('plus','market-icon-white')}</span>${title}</button>`;
     const label=k==='feed'
       ? '<span class="market-nav-desktop">Биржа заявок</span><span class="market-nav-mobile">Заявки</span>'
       : title;
@@ -304,6 +306,7 @@ function home() {
         </div>
       </div>
       ${marketImage('images/hero-nursery.webp','class="market-hero-art" fetchpriority="high"')}
+      ${marketImage('images/hero-nursery.webp','class="market-hero-branch"')}
     </section>
     <div class="market-content">
       <section class="market-section" aria-label="Категории растений">
