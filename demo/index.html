@@ -373,6 +373,7 @@ function homeInformation(){
 const dendroAssets = new URL('./', document.querySelector('[data-dendro-theme]').href);
 const marketImage = (path, attrs = '') => `<img src="${new URL(path,dendroAssets)}" alt="" ${attrs}>`;
 const marketIcon = (name, extra = '') => marketImage('icons/'+name+'.svg', `class="market-icon ${extra}" width="24" height="24"`);
+const darkPlantArt = icon => `<span class="dark-plant-art dark-plant-art--${icon}" aria-hidden="true"></span>`;
 const marketCategories = [
   ['Хвойные', 'conifers', 'tree-pine'],
   ['Лиственные', 'deciduous', 'leaf'],
@@ -415,6 +416,7 @@ function homeProduct({plant,nursery}) {
     <a href="#nursery/${esc(nursery.id)}" aria-label="${esc(plant.name)} — открыть питомник"
       class="market-product-photo" ${uploaded ? 'data-photo="uploaded"' : sample ? 'data-photo="sample"' : ''}>
       ${uploaded || (picture ? marketImage('images/'+picture+'.webp','loading="lazy"') : marketIcon('sprout'))}
+      ${uploaded || sample ? '' : darkPlantArt(category?.[2] || 'sprout')}
     </a>
     ${productBookmark({plant,nursery})}
     <div class="market-product-body">
@@ -462,9 +464,10 @@ function home() {
       <section class="market-section" aria-label="Категории растений">
         ${marketHeading('Категории растений','catalog','Весь каталог')}
         <div class="market-categories">
-          ${marketCategories.map(([name,image]) => `<a href="#catalog/${image}" class="market-category">
+          ${marketCategories.map(([name,image,icon]) => `<a href="#catalog/${image}" class="market-category">
             ${marketImage('images/categories/'+image+'.webp','class="market-category-art" width="190" height="120"')}
-            <strong>${name}</strong><span>${marketIcon('chevron-right')}</span>
+            ${darkPlantArt(icon)}
+            <strong>${name}</strong><span class="market-category-arrow">${marketIcon('chevron-right')}</span>
           </a>`).join('')}
         </div>
       </section>
