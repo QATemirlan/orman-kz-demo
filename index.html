@@ -66,6 +66,7 @@
       <div class="market-menu-panel">
         <a href="#profile">Личный кабинет</a>
         <a href="#nurseries">Питомники</a>
+        <a href="#favorites">Избранное</a>
         <button data-act="create" data-id="plus">Разместить</button>
         <button id="inbox" class="inbox" aria-label="Сообщения" hidden></button>
         <button id="theme" aria-label="Переключить тему"></button>
@@ -189,13 +190,75 @@ function chrome(){
 }
 function go(s){if(modal.open)modal.close();if(location.hash==='#'+s)render();else location.hash=s}
 $('#inbox').onclick=()=>go('inbox');window.onhashchange=()=>{if(db)render()};
-function card(l,feedRow=false){const title=feedRow===true?`<a class="lot-title" href="#lot/${esc(l.id)}">${esc(l.name)}</a>`:esc(l.name);return `<article class="card"><div class="plant">${icon(l.group==='Хвойные'?'tree':'leaf')}</div><div class="cardbody"><div class="meta"><span class="live"><i></i>Открыта</span><span>${icon('pin')} ${esc(l.city)}</span><span>до ${fmt(l.date)}</span></div><h3>${title} <span class="qty"><span class="qty-sep">· </span>${l.qty} шт.</span></h3><div class="tags"><span class="tag">${esc(l.spec)}</span><span class="tag">${esc(l.group)}</span></div></div><div class="cardactions">${l.owner!==db.me?btn('offer','Предложить цену',l.id,'primary'):''}${btn('detail','Подробнее →',l.id,l.owner===db.me?'primary':'quiet')}</div></article>`}
+const engagementPrefix = 'dendro-lots-v1:';
+const engagementViewer = () => globalThis.pagesAccount ? 'public' : 'demo:'+db.me;
+const engagementKey = (kind,id,viewer=engagementViewer()) =>
+  engagementPrefix + JSON.stringify([kind,id,viewer]);
+const isFavorite = id => localStorage.getItem(engagementKey('favorite',id)) === '1';
+
+function viewCount(id) {
+  const viewers = globalThis.pagesAccount ? ['public'] : Object.keys(db.people).map(name => 'demo:'+name);
+  return viewers.filter(viewer => localStorage.getItem(engagementKey('view',id,viewer)) === '1').length;
+}
+
+function recordLotView(lot) {
+  if (!globalThis.pagesAccount && db.me === lot.owner) return;
+  const key = engagementKey('view',lot.id);
+  if (!localStorage.getItem(key)) localStorage.setItem(key,'1');
+}
+
+function favoriteButton(lot) {
+  const saved = isFavorite(lot.id);
+  return `<button type="button" class="lot-favorite" data-act="favorite" data-id="${esc(lot.id)}"
+    aria-pressed="${saved}" aria-label="В избранном: ${esc(lot.name)}"
+    title="${saved ? 'Убрать из избранного' : 'Добавить в избранное'}">
+    <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20S3 14.6 3 8.9A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 9 1.9C21 14.6 12 20 12 20Z"/></svg>
+  </button>`;
+}
+
+function favoritesPage() {
+  const saved = db.lots.filter(lot => isFavorite(lot.id));
+  main.innerHTML = heading('Избранное','Сохранённые заявки в этом браузере.')+
+    `<div id="favorites-list">${saved.map(lot => card(lot,true)).join('') ||
+      panel('Пока ничего не сохранено. '+link('feed','Смотреть заявки'))}</div>`;
+}
+
+function refreshEngagement() {
+  if (page==='favorites') {
+    favoritesPage();
+    return;
+  }
+  for (const button of main.querySelectorAll('.lot-favorite')) {
+    const saved = isFavorite(button.dataset.id);
+    button.setAttribute('aria-pressed',String(saved));
+    button.title = saved ? 'Убрать из избранного' : 'Добавить в избранное';
+  }
+  const count = main.querySelector('[data-lot-view-count]');
+  if (count) count.textContent = viewCount(count.dataset.lotViewCount);
+}
+
+function toggleFavorite(id) {
+  if (!getLot(id)) return;
+  const saved = isFavorite(id), key = engagementKey('favorite',id);
+  if (saved) localStorage.removeItem(key);
+  else localStorage.setItem(key,'1');
+  const focused = document.activeElement;
+  refreshEngagement();
+  if (!focused.isConnected) (main.querySelector('.lot-favorite') || main.querySelector('a'))?.focus();
+  notify(saved ? 'Убрано из избранного' : 'Добавлено в избранное');
+}
+
+window.addEventListener('storage',event => {
+  if (db && event.key?.startsWith(engagementPrefix)) refreshEngagement();
+});
+
+function card(l,feedRow=false){const title=feedRow===true?`<a class="lot-title" href="#lot/${esc(l.id)}">${esc(l.name)}</a>`:esc(l.name);return `<article class="card"><div class="plant">${icon(l.group==='Хвойные'?'tree':'leaf')}</div><div class="cardbody"><div class="meta"><span class="live"><i></i>Открыта</span><span>${icon('pin')} ${esc(l.city)}</span><span>до ${fmt(l.date)}</span></div><h3>${title} <span class="qty"><span class="qty-sep">· </span>${l.qty} шт.</span></h3><div class="tags"><span class="tag">${esc(l.spec)}</span><span class="tag">${esc(l.group)}</span></div></div><div class="cardactions">${l.owner!==db.me?btn('offer','Предложить цену',l.id,'primary'):''}${btn('detail','Подробнее →',l.id,l.owner===db.me?'primary':'quiet')}</div>${favoriteButton(l)}</article>`}
 const rows=l=>l.items||[l];
 function filtered(){return db.lots.filter(l=>(!city||cityKey(city)===cityKey(l.city))&&(!group||group===l.group||rows(l).some(r=>r.group===group))&&[l.name,l.city,...rows(l).map(r=>r.name+' '+r.spec)].join(' ').toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>sort==='qty'?b.qty-a.qty:b.created-a.created)}
 function results(){const list=filtered(),el=$('#results'),html=list.map(l=>card(l,true)).join('')||panel('Подходящих закупок нет. Измените фильтры.');$('#found').textContent=list.length;if(el.rendered!==html){el.innerHTML=html;el.rendered=html}}
 function feed(){const cities=[...new Set(db.lots.map(l=>l.city))].sort();main.innerHTML=crumb('Биржа заявок')+`<section class="hero"><img class="branch" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MjAgMjI1IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxwYXRoIGlkPSJuZWVkbGUiIGQ9Ik0wIDBRLTktMTctMzAtMzBNMCAwUS0zLTE4LTE1LTM5TTAgMFEyLTIxLTItNDBNMCAwUTktMTUgMTQtMzNNMCAwUTE0LTEwIDIzLTIyIi8+CiAgICA8ZyBpZD0ic3ByaWciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTAgODBRMjIgNDQgMjggMCIgc3Ryb2tlLXdpZHRoPSIyIi8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSI3IiB5PSI2NiIvPjx1c2UgaHJlZj0iI25lZWRsZSIgeD0iMTMiIHk9IjU0Ii8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSIxOCIgeT0iNDIiLz48dXNlIGhyZWY9IiNuZWVkbGUiIHg9IjIzIiB5PSIyOCIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYgMTQpIHNjYWxlKC44KSIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjggMykgc2NhbGUoLjYpIi8+PC9nPgogICAgPHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSIyMyIgaGVpZ2h0PSIyMyIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9Ii44IiBmaWxsPSIjYzhlYWI3Ii8+PC9wYXR0ZXJuPgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iNDIwIiBoZWlnaHQ9IjIyNSIgZmlsbD0idXJsKCNncmlkKSIgb3BhY2l0eT0iLjMiLz48ZyBzdHJva2U9IiNjM2RmYWUiIG9wYWNpdHk9Ii43MiIgc3Ryb2tlLXdpZHRoPSIxLjEiPjxwYXRoIGQ9Ik00NDcgMjQzUTMyMCAxNDMgMTEyIDQ5IiBzdHJva2Utd2lkdGg9IjMiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzY0IDg2KSByb3RhdGUoLTgpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI5NiA0Nikgcm90YXRlKDEpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIwMiAyMikgcm90YXRlKC0xMykgc2NhbGUoMS4xMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTMxIDEyKSByb3RhdGUoLTM2KSBzY2FsZSguNykiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYwIDIxOCkgcm90YXRlKC0xMTQpIHNjYWxlKDEuMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTc5IDE2MCkgcm90YXRlKC0xMDUpIHNjYWxlKC45OCkiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTE5IDEwOSkgcm90YXRlKC05NCkgc2NhbGUoLjc1KSIvPjx1c2UgaHJlZj0iI3NwcmlnIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg4MSAzNikgcm90YXRlKC01OCkgc2NhbGUoLjU1KSIvPjwvZz4KPC9zdmc+Cg==" alt=""><div class="eyebrow"><i></i> B2B-биржа Казахстана</div><h1>Закупки растений</h1><p>Найдите заказ для своего питомника и предложите поставку напрямую.</p><div class="stats"><span><strong>${db.lots.length}</strong> открытых закупок</span><span>Городов с закупками: <strong>${new Set(cities.map(cityKey)).size}</strong></span></div></section>
   <section class="filters" aria-label="Фильтры"><div class="filterrow"><label class="searchbox">${icon('search')}<input id="q" type="search" aria-label="Поиск закупок" placeholder="Поиск по растению, размеру или городу" value="${esc(query)}"></label><select id="city" aria-label="Город доставки">${cityOptions(city,cities)}</select></div><div class="chips">${['',...new Set([...groups,...db.lots.map(l=>l.group)])].map(g=>btn('group',esc(g||'Все растения'),g,'chip '+(g===group?'on':''))).join('')}</div></section>
-  <div class="sectiontitle"><h2>Лента закупок</h2><span class="smallcount" id="found"></span><div class="spacer"></div><select id="sort" aria-label="Сортировка">${opt('new','Сначала новые',sort==='new')+opt('qty','Сначала крупные',sort==='qty')}</select></div><div id="results"></div>`;results();$('#q').oninput=e=>{query=e.target.value;results()};$('#city').onchange=e=>{city=e.target.value;results()};$('#sort').onchange=e=>{sort=e.target.value;results()}}
+  <div class="sectiontitle"><h2>Лента закупок</h2><span class="smallcount" id="found"></span>${link('favorites','Избранное','textlink feed-favorites')}<div class="spacer"></div><select id="sort" aria-label="Сортировка">${opt('new','Сначала новые',sort==='new')+opt('qty','Сначала крупные',sort==='qty')}</select></div><div id="results"></div>`;results();$('#q').oninput=e=>{query=e.target.value;results()};$('#city').onchange=e=>{city=e.target.value;results()};$('#sort').onchange=e=>{sort=e.target.value;results()}}
 function catalog(){main.innerHTML=heading('Каталог растений','Питомник «Жасыл» · Алматы · демонстрационный ассортимент')+`<div class="pagegrid">${db.stock.map(s=>`<article class="panel"><span class="plant">${icon('leaf')}</span><h3>${esc(s.name)}</h3><p class="muted">${esc(s.spec)}</p><strong class="price">${money(s.price)} / шт.</strong><p class="hint">В наличии: ${s.qty} шт.</p>${btn('newlot','Запросить поставку',s.name)}</article>`).join('')}</div>`}
 function rides(){const list=db.rides.filter(r=>!route||r.to.toLowerCase()===route.toLowerCase());main.innerHTML=heading('Попутки и догруз','Свободное место в машине и заявки на перевозку растений.')+`<div class="btns">${btn('newride','Есть место в машине','Место в машине','primary')}${btn('newride','Ищу машину','Нужна машина')}${route?btn('resetroute','Куда: '+esc(route)+' ×'):''}</div>`+list.map(r=>`<article class="panel"><div class="eyebrow">${icon('rides')}${esc(r.kind)}</div><h2>${esc(r.from)} → ${esc(r.to)}</h2><p>${fmt(r.date)} · ${esc(r.details)}</p><p class="hint">Связь: ${esc(r.contact)}</p></article>`).join('')+(!list.length?panel('Подходящих рейсов пока нет. Опубликуйте запрос на машину.'):'')}
 function profile(){const mine=db.lots.filter(l=>l.owner===db.me),offers=db.offers.filter(o=>o.seller===db.me);main.innerHTML=heading('Профиль',esc(db.people[db.me]))+`<div class="panel"><div class="eyebrow">Демопрофиль</div><p>Откройте биржу во второй вкладке и выберите другую роль, чтобы проверить переписку.</p><div class="btns">${Object.entries(db.people).map(([id,t])=>btn('switch',esc(t),id,id===db.me?'primary':'')).join('')}</div></div><h2>Мои закупки</h2>${mine.length?mine.map(card).join(''):panel('Вы ещё не размещали закупки.')}<h2>Мои предложения</h2>${offers.map(o=>`<div class="panel">${esc(getLot(o.lot).name)} · ${o.qty} шт. · ${money(offerLines(o).reduce((v,r)=>v+r.qty*r.price,0))} ${btn('detail','Открыть закупку',o.lot,'quiet')}</div>`).join('')||panel('Отправленные предложения появятся здесь.')}`}
@@ -251,10 +314,10 @@ function marketHeading(title, route, label) {
 
 function homeRequest(lot) {
   const category = marketCategories.find(([name]) => name === lot.group);
-  return link('lot/'+lot.id,`${marketIcon(category?.[2] || 'requests')}
+  return `<div class="market-request-row">${link('lot/'+lot.id,`${marketIcon(category?.[2] || 'requests')}
     <span><strong>${esc(lot.name)}</strong><small>${esc(lot.city)} · ${esc(lot.group)}</small></span>
     <span class="market-request-quantity"><strong>${lot.qty} шт.</strong><small>${esc(lot.spec)}</small></span>
-    <span class="market-request-state"><span class="d-badge d-badge--success">Открыта</span><small>до ${fmt(lot.date)}</small></span>`,'market-request');
+    <span class="market-request-state"><span class="d-badge d-badge--success">Открыта</span><small>до ${fmt(lot.date)}</small></span>`,'market-request')}${favoriteButton(lot)}</div>`;
 }
 
 function homeProduct({plant,nursery}) {
@@ -405,7 +468,7 @@ function render(){const [p,id]=location.hash.slice(1).split('/');page=p||'home';
 if(page==='catalog'){
   catalogGroup=marketCategories.find(category=>category[1]===id)?.[0]||'';
   if(catalogGroup)catalogSearch=$('#market-query').value='';
-}const pages={home,feed,catalog:()=>directory(false),nurseries:()=>directory(true),nursery:()=>nurseryPage(id),lot:()=>lotPage(id),rides,profile,inbox,notifications};if(globalThis.pagesAccount){pages.profile=pages.inbox=globalThis.pagesAccount}if(!Object.hasOwn(pages,page))page='home';syncMarketHeader();chrome();pages[page]()}
+}const pages={home,feed,catalog:()=>directory(false),nurseries:()=>directory(true),nursery:()=>nurseryPage(id),lot:()=>lotPage(id),rides,profile,inbox,notifications,favorites:favoritesPage};if(globalThis.pagesAccount){pages.profile=pages.inbox=globalThis.pagesAccount}if(!Object.hasOwn(pages,page))page='home';syncMarketHeader();chrome();pages[page]()}
 function dialog(title,html,state={}){view=state;body.innerHTML=`<div class="modaltop"><h2>${esc(title)}</h2><button class="iconbtn" aria-label="Закрыть" data-act="close">${icon('x')}</button></div>${html}<p class="error" id="err" role="alert"></p>`;modal.setAttribute('aria-label',title);if(!modal.open)modal.showModal()}
 modal.addEventListener('close',()=>{if(!modal.open)view=null});modal.onclick=e=>{if(e.target===modal){const b=modal.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close()}};
 function details(id){go('lot/'+id)}
@@ -415,9 +478,9 @@ let offerTab='stock',regionFilter='';
 function inventory(n,l){return rows(l).flatMap((r,i)=>{const available=n.stock.find(s=>s.name.toLowerCase()===r.name.toLowerCase()&&s.spec===r.spec);return available?[{i,qty:Math.min(available.qty,r.qty),price:available.price}]:[]})}
 function supplierCard(l,seller,lines,delivery){const n=db.nurseries.find(x=>x.id===seller);const items=rows(l);const total=lines.reduce((v,s)=>v+s.qty*s.price,0);const full=lines.filter(s=>s.qty===items[s.i].qty).length;
   return `<article class="supplier"><div class="eyebrow">${delivery?'Коммерческое предложение':'Подбор по прайсу'}</div><h3>${esc(db.people[seller])}</h3><p class="hint">${esc(n?.city||'Казахстан')}</p><div class="coverage"><strong>${full} из ${items.length} поз. полностью</strong><strong>${money(total)}</strong></div><progress value="${full}" max="${items.length}" aria-label="Полностью закрытые позиции"></progress>${lines.map(s=>`<div class="pair"><span>${esc(items[s.i].name)}<small>${s.qty} из ${items[s.i].qty} шт.</small></span><b>${money(s.price)}<small>за штуку</small></b></div>`).join('')}<p class="hint">${delivery?'Доставка: '+esc(delivery):'Сумма по наличию, без доставки'}</p><div class="btns">${n?link('nursery/'+seller,'Профиль питомника →'):''}${l.owner===db.me?btn('chat','Обсудить',l.id,'quiet',seller):''}</div></article>`}
-function lotPage(id){const l=getLot(id);if(!l){main.innerHTML=panel('Закупка не найдена. '+link('feed','В ленту'));return}const items=rows(l),own=l.owner===db.me;let list=filtered();if(!list.some(x=>x.id===id))list=db.lots;const i=list.findIndex(x=>x.id===id);const neighbor=(n,title,arrow)=>n?link('lot/'+n.id,`<b>${arrow} ${title}</b><small>${esc(n.name)}</small>`,'neighbor'):`<div class="neighbor muted"><b>${title}</b><small>Край списка</small></div>`;
+function lotPage(id){const l=getLot(id);if(!l){main.innerHTML=panel('Закупка не найдена. '+link('feed','В ленту'));return}recordLotView(l);const items=rows(l),own=l.owner===db.me;let list=filtered();if(!list.some(x=>x.id===id))list=db.lots;const i=list.findIndex(x=>x.id===id);const neighbor=(n,title,arrow)=>n?link('lot/'+n.id,`<b>${arrow} ${title}</b><small>${esc(n.name)}</small>`,'neighbor'):`<div class="neighbor muted"><b>${title}</b><small>Край списка</small></div>`;
   const offers=db.offers.filter(o=>o.lot===id),matches=db.nurseries.map(n=>({n,lines:inventory(n,l)})).filter(v=>v.lines.length);const quantity=items.reduce((t,r)=>t+r.qty,0);
-  main.innerHTML=`<div class="crumb">Dendro.kz › ${link('feed','Закупки')} › ${esc(l.name)}</div><div class="neighbors">${neighbor(list[i-1],'Предыдущая','←')}<div><b>${i+1} из ${list.length}</b><small>${link('feed','Все закупки')}</small></div>${neighbor(list[i+1],'Следующая','→')}</div><section class="hero lot-hero"><img class="branch" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MjAgMjI1IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxwYXRoIGlkPSJuZWVkbGUiIGQ9Ik0wIDBRLTktMTctMzAtMzBNMCAwUS0zLTE4LTE1LTM5TTAgMFEyLTIxLTItNDBNMCAwUTktMTUgMTQtMzNNMCAwUTE0LTEwIDIzLTIyIi8+CiAgICA8ZyBpZD0ic3ByaWciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTAgODBRMjIgNDQgMjggMCIgc3Ryb2tlLXdpZHRoPSIyIi8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSI3IiB5PSI2NiIvPjx1c2UgaHJlZj0iI25lZWRsZSIgeD0iMTMiIHk9IjU0Ii8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSIxOCIgeT0iNDIiLz48dXNlIGhyZWY9IiNuZWVkbGUiIHg9IjIzIiB5PSIyOCIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYgMTQpIHNjYWxlKC44KSIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjggMykgc2NhbGUoLjYpIi8+PC9nPgogICAgPHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSIyMyIgaGVpZ2h0PSIyMyIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9Ii44IiBmaWxsPSIjYzhlYWI3Ii8+PC9wYXR0ZXJuPgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iNDIwIiBoZWlnaHQ9IjIyNSIgZmlsbD0idXJsKCNncmlkKSIgb3BhY2l0eT0iLjMiLz48ZyBzdHJva2U9IiNjM2RmYWUiIG9wYWNpdHk9Ii43MiIgc3Ryb2tlLXdpZHRoPSIxLjEiPjxwYXRoIGQ9Ik00NDcgMjQzUTMyMCAxNDMgMTEyIDQ5IiBzdHJva2Utd2lkdGg9IjMiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzY0IDg2KSByb3RhdGUoLTgpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI5NiA0Nikgcm90YXRlKDEpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIwMiAyMikgcm90YXRlKC0xMykgc2NhbGUoMS4xMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTMxIDEyKSByb3RhdGUoLTM2KSBzY2FsZSguNykiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYwIDIxOCkgcm90YXRlKC0xMTQpIHNjYWxlKDEuMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTc5IDE2MCkgcm90YXRlKC0xMDUpIHNjYWxlKC45OCkiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTE5IDEwOSkgcm90YXRlKC05NCkgc2NhbGUoLjc1KSIvPjx1c2UgaHJlZj0iI3NwcmlnIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg4MSAzNikgcm90YXRlKC01OCkgc2NhbGUoLjU1KSIvPjwvZz4KPC9zdmc+Cg==" alt=""><div class="eyebrow"><i></i> Открытая закупка · ${esc(l.city)}</div><h1>${esc(l.name)}</h1><p>${esc(db.people[l.owner])} · Поставка до ${fmt(l.date)}</p><p>${esc(l.comment||`Запрошено ${quantity} шт. Покупатель принимает предложения питомников.`)}</p>${btn('copy','Скопировать ссылку','','share')}</section>
+  main.innerHTML=`<div class="crumb">Dendro.kz › ${link('feed','Закупки')} › ${esc(l.name)}</div><div class="neighbors">${neighbor(list[i-1],'Предыдущая','←')}<div><b>${i+1} из ${list.length}</b><small>${link('feed','Все закупки')}</small></div>${neighbor(list[i+1],'Следующая','→')}</div><section class="hero lot-hero"><img class="branch" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MjAgMjI1IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxwYXRoIGlkPSJuZWVkbGUiIGQ9Ik0wIDBRLTktMTctMzAtMzBNMCAwUS0zLTE4LTE1LTM5TTAgMFEyLTIxLTItNDBNMCAwUTktMTUgMTQtMzNNMCAwUTE0LTEwIDIzLTIyIi8+CiAgICA8ZyBpZD0ic3ByaWciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTAgODBRMjIgNDQgMjggMCIgc3Ryb2tlLXdpZHRoPSIyIi8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSI3IiB5PSI2NiIvPjx1c2UgaHJlZj0iI25lZWRsZSIgeD0iMTMiIHk9IjU0Ii8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSIxOCIgeT0iNDIiLz48dXNlIGhyZWY9IiNuZWVkbGUiIHg9IjIzIiB5PSIyOCIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYgMTQpIHNjYWxlKC44KSIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjggMykgc2NhbGUoLjYpIi8+PC9nPgogICAgPHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSIyMyIgaGVpZ2h0PSIyMyIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9Ii44IiBmaWxsPSIjYzhlYWI3Ii8+PC9wYXR0ZXJuPgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iNDIwIiBoZWlnaHQ9IjIyNSIgZmlsbD0idXJsKCNncmlkKSIgb3BhY2l0eT0iLjMiLz48ZyBzdHJva2U9IiNjM2RmYWUiIG9wYWNpdHk9Ii43MiIgc3Ryb2tlLXdpZHRoPSIxLjEiPjxwYXRoIGQ9Ik00NDcgMjQzUTMyMCAxNDMgMTEyIDQ5IiBzdHJva2Utd2lkdGg9IjMiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzY0IDg2KSByb3RhdGUoLTgpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI5NiA0Nikgcm90YXRlKDEpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIwMiAyMikgcm90YXRlKC0xMykgc2NhbGUoMS4xMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTMxIDEyKSByb3RhdGUoLTM2KSBzY2FsZSguNykiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYwIDIxOCkgcm90YXRlKC0xMTQpIHNjYWxlKDEuMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTc5IDE2MCkgcm90YXRlKC0xMDUpIHNjYWxlKC45OCkiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTE5IDEwOSkgcm90YXRlKC05NCkgc2NhbGUoLjc1KSIvPjx1c2UgaHJlZj0iI3NwcmlnIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg4MSAzNikgcm90YXRlKC01OCkgc2NhbGUoLjU1KSIvPjwvZz4KPC9zdmc+Cg==" alt=""><div class="eyebrow"><i></i> Открытая закупка · ${esc(l.city)}</div><div class="lot-title-row"><h1>${esc(l.name)}</h1>${favoriteButton(l)}</div><p class="lot-view-count">Просмотры в этом браузере: <strong data-lot-view-count="${esc(l.id)}">${viewCount(l.id)}</strong></p><p>${esc(db.people[l.owner])} · Поставка до ${fmt(l.date)}</p><p>${esc(l.comment||`Запрошено ${quantity} шт. Покупатель принимает предложения питомников.`)}</p>${btn('copy','Скопировать ссылку','','share')}</section>
   <div class="lot-layout"><div><div class="sectiontitle"><h2>Нужны растения</h2><span class="smallcount">${items.length} поз.</span></div><div class="tablewrap"><table><thead><tr><th>Растение</th><th>Параметры</th><th>Количество</th></tr></thead><tbody>${items.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td><span class="tag">${esc(r.spec)}</span></td><td>${r.qty} шт.</td></tr>`).join('')}</tbody></table></div>
   <div class="sectiontitle"><h2>Предложения поставщиков</h2></div><p class="hint">КП — ответ на эту закупку. Наличие по прайсу ещё нужно подтвердить.</p><div class="chips">${btn('tab','Есть в питомниках · '+matches.length,'stock','chip '+(offerTab==='stock'?'on':''))}${btn('tab',(own?'Полученные КП':'Мои КП')+' · '+offers.length,'quotes','chip '+(offerTab==='quotes'?'on':''))}</div><div class="suppliers">${offerTab==='stock'?matches.map(({n,lines})=>supplierCard(l,n.id,lines)).join('')||panel('Точных совпадений по сорту и размеру пока нет.'):offers.map(o=>supplierCard(l,o.seller,offerLines(o),o.delivery)).join('')||panel('Предложений пока нет.')}</div></div>
   <aside class="quote-box"><div class="eyebrow">${own?'Кабинет закупщика':'Для питомников'}</div><h2>${own?'Ваша закупка':'Предложить цену'}</h2><p>${own?'Сравнивайте КП по строкам и уточняйте условия в чате.':'Можно предложить всю смету или только растения, которые есть в наличии.'}</p><p><strong>${items.length} поз. · ${quantity} шт.</strong><br>${esc(l.city)} · до ${fmt(l.date)}</p>${own?btn('tab','Посмотреть КП','quotes','primary'):btn('offer','Предложить цену / отправить КП',id,'primary')+btn('chat','Задать вопрос покупателю',id,'',db.me)}${btn('route','Найти догруз',l.city,'quiet')}</aside></div>`;
@@ -435,6 +498,7 @@ function paintThread(){const box=$('.bubblelist');if(!box)return;const html=thre
 let epoch=0;
 async function openChat(id,seller){const l=getLot(id);seller=l.owner===db.me?seller:db.me;const mark=++epoch;await api('chat',{lot:id,seller});await api('read',{lot:id,seller});const state=await api('state');if(mark!==epoch)return;db=state;render();dialog('Переписка',`<div class="chathead"><strong>${esc(db.people[db.me===seller?l.owner:seller])}</strong><p class="hint">${esc(l.name)} · ${l.qty} шт. · ${esc(l.city)} ${btn('detail','К закупке →',id,'quiet')}</p></div><div class="bubblelist" role="log"></div>`+form('message','<label>Сообщение<textarea rows="2" maxlength="2000" name="text" placeholder="Напишите о поставке…"></textarea></label><label>Фото партии (до 1,3 МБ)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>','Отправить'),{type:'chat',id,seller});paintThread()}
 async function action(a,id,seller){switch(a){case'go':go(id);break;case'close':modal.close();break;
+case'favorite':toggleFavorite(id);break;
 case'clearCatalogGroup':catalogGroup='';if(page==='catalog')go('catalog');else directory(true);break;
 case'clearCatalogSearch':catalogSearch=$('#market-query').value='';directory(page==='nurseries');break;
 case'catalogRequests':query=catalogSearch;city=marketRegion;group='';go('feed');break;

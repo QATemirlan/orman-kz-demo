@@ -543,3 +543,47 @@ html main:has(> .market-home) {
   .neighbors { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 5px; }
   .neighbors .neighbor { overflow-wrap: anywhere; }
 }
+
+.lot-favorite {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--d-radius-sm);
+  background: var(--surface);
+  color: var(--green);
+}
+.lot-favorite:hover, .lot-favorite[aria-pressed="true"] { background: var(--soft); }
+.lot-favorite[aria-pressed="true"] svg { fill: currentColor; }
+.lot-title-row { display: flex; align-items: center; gap: 12px; }
+.lot-view-count { margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.market-request-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  padding-right: 8px;
+}
+.market-request-row + .market-request-row { border-top: 1px solid var(--line); }
+.market-request-row .lot-favorite { width: 34px; height: 34px; border-color: transparent; }
+.feed-favorites { font-size: 13px; }
+@media (max-width: 760px) {
+  #results .card:has(.lot-favorite) { padding-right: 51px; }
+  #results .card .lot-favorite {
+    position: absolute;
+    z-index: 1;
+    inset: 7px 5px auto auto;
+    width: 40px;
+    height: 40px;
+  }
+  #favorites-list .card { flex-wrap: wrap; gap: 8px; }
+  #favorites-list .card .plant { display: none; }
+  #favorites-list .card .cardactions { min-width: 0; }
+  #favorites-list .card .meta { flex-wrap: wrap; }
+  .sectiontitle:has(.feed-favorites) { flex-wrap: wrap; }
+  .market-request-row { padding-right: 4px; }
+  .market-request-row .lot-favorite { width: 34px; height: 38px; }
+  .market-request-row .market-request { padding-right: 4px; }
+}
