@@ -125,7 +125,37 @@ function act(db,op,b,me) {
 }
 
 const key='orman-demo-presentation-v1';
-globalThis.ormanBrowserAPI=(op,b,me)=>{if(op==='demo')return {token:b.profile};if(!Object.hasOwn(people,me))bad('Демопрофиль не выбран',401);const data=JSON.parse(localStorage.getItem(key)||'null')||seed();if(op!=='state')act(data,op,b,me);if(op!=='state'||!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(data));return op==='state'?{...data,nurseries,people,me,chats:data.chats.filter(c=>c.seller===me||findLot(data,c.lot).owner===me),offers:data.offers.filter(o=>o.seller===me||findLot(data,o.lot).owner===me)}:{ok:true}};
+globalThis.ormanBrowserAPI=(op,b,me)=>{
+  if(op==='demo')return {token:b.profile};
+  if(!Object.hasOwn(people,me))bad('Демопрофиль не выбран',401);
+  const stored = localStorage.getItem(key);
+  const data = JSON.parse(stored)||seed();
+  if (op==='plants') {
+    if (globalThis.pagesAccount || !nurseries.some(n => n.id===me)) bad('Добавлять растения может только питомник.',403);
+    if (b.group && !marketCategories.some(([name]) => name===b.group)) bad('Выберите категорию из списка.');
+    if (!validPlantPhoto(b.photo)) bad('Загрузите фото растения.');
+    const plant = {id:crypto.randomUUID(),owner:me,name:str(b.name),price:num(b.price),qty:num(b.qty),
+      group:b.group || '',spec:'',photo:b.photo,addedAt:Date.now()};
+    (data.addedPlants ??= []).unshift(plant);
+  } else if(op!=='state') {
+    act(data,op,b,me);
+  }
+  if(op!=='state'||!stored) {
+    try {
+      localStorage.setItem(key,JSON.stringify(data));
+    } catch (error) {
+      if (op==='plants' && error.name==='QuotaExceededError') bad('В браузере не хватает места для фото. Выберите фото меньшего размера.',507);
+      throw error;
+    }
+  }
+  if(op!=='state') return {ok:true};
+  const catalog = nurseries.map(n => ({
+    ...n,stock:[...(data.addedPlants || []).filter(plant => plant.owner===n.id),...n.stock]
+  }));
+  return {...data,nurseries:catalog,people,me,
+    chats:data.chats.filter(c=>c.seller===me||findLot(data,c.lot).owner===me),
+    offers:data.offers.filter(o=>o.seller===me||findLot(data,o.lot).owner===me)};
+};
 }
 const cityNames=["Абай","Акколь","Аксай","Аксу","Актау","Актобе","Алатау","Алга","Алматы","Алтай","Аральск","Аркалык","Арысь","Астана","Атбасар","Атырау","Аягоз","Байконыр","Балхаш","Булаево","Державинск","Ерейментау","Есик","Есиль","Жанаозен","Жанатас","Жаркент","Жезказган","Жем","Жетысай","Житикара","Зайсан","Казалинск","Кандыагаш","Караганда","Каражал","Каратау","Каркаралинск","Каскелен","Кентау","Кокшетау","Костанай","Косшы","Кульсары","Курчатов","Кызылорда","Қонаев","Ленгер","Лисаковск","Макинск","Мамлютка","Павлодар","Петропавловск","Приозерск","Риддер","Рудный","Сарань","Саркан","Сарыагаш","Сатпаев","Семей","Сергеевка","Серебрянск","Степногорск","Степняк","Тайынша","Талгар","Талдыкорган","Тараз","Текели","Темир","Темиртау","Тобыл","Туркестан","Уральск","Усть-Каменогорск","Ушарал","Уштобе","Форт-Шевченко","Хромтау","Шалкар","Шар","Шардара","Шахтинск","Шемонаиха","Шу","Шымкент","Щучинск","Экибастуз","Эмба"];
 const $ = s => document.querySelector(s);
@@ -177,13 +207,18 @@ function chrome(){
   }).join('');
 }
 function go(s){if(modal.open)modal.close();if(location.hash==='#'+s)render();else location.hash=s}
-$('#inbox').onclick=()=>go('inbox');window.onhashchange=()=>{if(db)render()};
+$('#inbox').onclick=()=>go('inbox');
+window.onhashchange=()=>{
+  if(modal.open)modal.close();
+  if(db)render();
+  window.scrollTo(0,0);
+};
 const engagementPrefix = 'dendro-lots-v1:';
 const engagementViewer = () => globalThis.pagesAccount ? 'public' : 'demo:'+db.me;
 const engagementKey = (kind,id,viewer=engagementViewer()) =>
   engagementPrefix + JSON.stringify([kind,id,viewer]);
 const isFavorite = (id,kind='favorite') => localStorage.getItem(engagementKey(kind,id)) === '1';
-const productFavoriteId = ({plant,nursery}) => JSON.stringify([nursery.id,plant.name,plant.spec]);
+const productFavoriteId = ({plant,nursery}) => JSON.stringify(plant.id ? [nursery.id,plant.id] : [nursery.id,plant.name,plant.spec]);
 
 function viewCount(id) {
   const viewers = globalThis.pagesAccount ? ['public'] : Object.keys(db.people).map(name => 'demo:'+name);
@@ -307,6 +342,10 @@ const inRegion = (name, selected) => !selected || cityKey(name) === cityKey(sele
 const searchable = text => text.toLocaleLowerCase('ru').replaceAll('ё','е');
 const matchesSearch = text => searchable(text).includes(searchable(catalogSearch));
 const entriesFor = nurseries => nurseries.flatMap(nursery => nursery.stock.map(plant => ({plant,nursery})));
+const validPlantPhoto = photo => typeof photo==='string' && photo.length<=450000 &&
+  /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(photo);
+const plantPhoto = plant => validPlantPhoto(plant.photo)
+  ? `<img class="catalog-uploaded-photo" src="${plant.photo}" alt="${esc(plant.name)}" loading="lazy">` : '';
 const samplePhotos = new Map([
   ['Ель колючая','blue-spruce'],
   ['Туя западная Smaragd','thuja-smaragd']
@@ -328,11 +367,12 @@ function homeProduct({plant,nursery}) {
   const category = marketCategories.find(([name]) => name === plant.group);
   const sample = samplePhotos.get(plant.name);
   const picture = sample ? 'demo-products/'+sample : category ? 'categories/'+category[1] : '';
+  const uploaded = plantPhoto(plant);
   const detail = link('nursery/'+nursery.id,esc(plant.name),'market-product-title');
   return `<article class="market-product d-card">
     <a href="#nursery/${esc(nursery.id)}" aria-label="${esc(plant.name)} — открыть питомник"
-      class="market-product-photo" ${sample ? 'data-photo="sample"' : ''}>
-      ${picture ? marketImage('images/'+picture+'.webp','loading="lazy"') : marketIcon('sprout')}
+      class="market-product-photo" ${uploaded ? 'data-photo="uploaded"' : sample ? 'data-photo="sample"' : ''}>
+      ${uploaded || (picture ? marketImage('images/'+picture+'.webp','loading="lazy"') : marketIcon('sprout'))}
     </a>
     ${productBookmark({plant,nursery})}
     <div class="market-product-body">
@@ -396,13 +436,13 @@ function home() {
         <aside class="market-supplier">
           <h2>Вы питомник<br>или поставщик?</h2>
           <p>Размещайте ассортимент и получайте оптовые заказы со всего Казахстана.</p>
-          ${link('profile',marketIcon('upload','market-icon-white')+'Добавить растения','d-btn d-btn--primary')}
+          ${link('add-plant',marketIcon('upload','market-icon-white')+'Добавить растения','d-btn d-btn--primary')}
         </aside>
       </div>
       <section class="market-section" aria-label="Популярные позиции в каталоге">
         ${marketHeading('Популярные позиции в каталоге','catalog','Весь каталог')}
         ${uniqueProducts.length
-          ? `<div class="market-products">${uniqueProducts.map(homeProduct).join('')}</div><p class="market-image-note">Изображения в витрине иллюстративные.</p>`
+          ? `<div class="market-products">${uniqueProducts.map(homeProduct).join('')}</div><p class="market-image-note">Иллюстрации используются для позиций без фото.</p>`
           : '<p class="market-empty d-card">В выбранном регионе пока нет растений в каталоге.</p>'}
       </section>
       ${homeInformation()}
@@ -429,7 +469,8 @@ function directory(nurs) {
     (!catalogSearch || matchesSearch([db.people[nursery.id],nursery.city,nursery.specialty].join(' ')) ||
       nursery.stock.some(plant => matchesSearch(plant.name+' '+plant.spec))));
   const visiblePlants = entriesFor(visibleNurseries).filter(({plant,nursery}) =>
-    belongs(plant) && matchesSearch([plant.name,plant.spec,plant.group,db.people[nursery.id],nursery.city].join(' ')));
+    belongs(plant) && matchesSearch([plant.name,plant.spec,plant.group,db.people[nursery.id],nursery.city].join(' ')))
+    .sort((a,b) => (b.plant.addedAt || 0) - (a.plant.addedAt || 0));
   const cards = nurs ? visibleNurseries.map(n => `<article class="panel">
     <div class="eyebrow">Демопитомник · ${esc(n.city)}</div><h3>${esc(db.people[n.id])}</h3>
     <p>${esc(n.specialty)}</p><p class="hint">${n.stock.length} поз. в ассортименте</p>
@@ -440,6 +481,8 @@ function directory(nurs) {
     <div class="filterrow">${link('catalog','Растения','pill '+(!nurs?'sel':''))}
     ${link('nurseries','Питомники','pill '+(nurs?'sel':''))}
     <select id="region" aria-label="Город питомника">${cityOptions(regionFilter,db.nurseries.map(n => n.city))}</select></div>
+    ${!nurs && db.nurseries.some(n => n.id===db.me)
+        ? `<div class="btns">${btn('openPlant','Добавить растения','','primary')}</div>` : ''}
     ${marketDirectoryFilters()}
     <div class="pagegrid directory">${cards.join('') || panel(empty)}</div>`;
   $('#region').onchange = event => {regionFilter=event.target.value;directory(nurs)};
@@ -469,11 +512,16 @@ $('#market-menu').addEventListener('click',event => {
   $('#market-menu summary').focus();
 });
 
+function addPlantPage() {
+  directory(false);
+  openPlantForm();
+}
+
 function render(){const [p,id]=location.hash.slice(1).split('/');page=p||'home';
 if(page==='catalog'){
   catalogGroup=marketCategories.find(category=>category[1]===id)?.[0]||'';
   if(catalogGroup)catalogSearch=$('#market-query').value='';
-}const pages={home,feed,catalog:()=>directory(false),nurseries:()=>directory(true),nursery:()=>nurseryPage(id),lot:()=>lotPage(id),rides,profile,inbox,notifications,favorites:favoritesPage};if(globalThis.pagesAccount){pages.profile=pages.inbox=globalThis.pagesAccount}if(!Object.hasOwn(pages,page))page='home';syncMarketHeader();chrome();pages[page]()}
+}const pages={home,feed,catalog:()=>directory(false),nurseries:()=>directory(true),nursery:()=>nurseryPage(id),lot:()=>lotPage(id),rides,profile,inbox,notifications,favorites:favoritesPage,'add-plant':addPlantPage};if(globalThis.pagesAccount){pages.profile=pages.inbox=globalThis.pagesAccount}if(!Object.hasOwn(pages,page))page='home';syncMarketHeader();chrome();pages[page]()}
 function dialog(title,html,state={}){view=state;body.innerHTML=`<div class="modaltop"><h2>${esc(title)}</h2><button class="iconbtn" aria-label="Закрыть" data-act="close">${icon('x')}</button></div>${html}<p class="error" id="err" role="alert"></p>`;modal.setAttribute('aria-label',title);if(!modal.open)modal.showModal()}
 modal.addEventListener('close',()=>{if(!modal.open)view=null});modal.onclick=e=>{if(e.target===modal){const b=modal.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close()}};
 function details(id){go('lot/'+id)}
@@ -491,11 +539,60 @@ function lotPage(id){const l=getLot(id);if(!l){main.innerHTML=panel('Закуп�
   <aside class="quote-box"><div class="eyebrow">${own?'Кабинет закупщика':'Для питомников'}</div><h2>${own?'Ваша закупка':'Предложить цену'}</h2><p>${own?'Сравнивайте КП по строкам и уточняйте условия в чате.':'Можно предложить всю смету или только растения, которые есть в наличии.'}</p><p><strong>${items.length} поз. · ${quantity} шт.</strong><br>${esc(l.city)} · до ${fmt(l.date)}</p>${own?btn('tab','Посмотреть КП','quotes','primary'):btn('offer','Предложить цену / отправить КП',id,'primary')+btn('chat','Задать вопрос покупателю',id,'',db.me)}${btn('route','Найти догруз',l.city,'quiet')}</aside></div>`;
 }
 function nurseryPage(id){const n=db.nurseries.find(x=>x.id===id);if(!n){main.innerHTML=panel('Питомник не найден. '+link('nurseries','К каталогу'));return}main.innerHTML=`<div class="crumb">${link('nurseries','Питомники')} › ${esc(n.city)}</div><section class="hero"><img class="branch" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MjAgMjI1IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxwYXRoIGlkPSJuZWVkbGUiIGQ9Ik0wIDBRLTktMTctMzAtMzBNMCAwUS0zLTE4LTE1LTM5TTAgMFEyLTIxLTItNDBNMCAwUTktMTUgMTQtMzNNMCAwUTE0LTEwIDIzLTIyIi8+CiAgICA8ZyBpZD0ic3ByaWciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTAgODBRMjIgNDQgMjggMCIgc3Ryb2tlLXdpZHRoPSIyIi8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSI3IiB5PSI2NiIvPjx1c2UgaHJlZj0iI25lZWRsZSIgeD0iMTMiIHk9IjU0Ii8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSIxOCIgeT0iNDIiLz48dXNlIGhyZWY9IiNuZWVkbGUiIHg9IjIzIiB5PSIyOCIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYgMTQpIHNjYWxlKC44KSIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjggMykgc2NhbGUoLjYpIi8+PC9nPgogICAgPHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSIyMyIgaGVpZ2h0PSIyMyIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9Ii44IiBmaWxsPSIjYzhlYWI3Ii8+PC9wYXR0ZXJuPgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iNDIwIiBoZWlnaHQ9IjIyNSIgZmlsbD0idXJsKCNncmlkKSIgb3BhY2l0eT0iLjMiLz48ZyBzdHJva2U9IiNjM2RmYWUiIG9wYWNpdHk9Ii43MiIgc3Ryb2tlLXdpZHRoPSIxLjEiPjxwYXRoIGQ9Ik00NDcgMjQzUTMyMCAxNDMgMTEyIDQ5IiBzdHJva2Utd2lkdGg9IjMiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzY0IDg2KSByb3RhdGUoLTgpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI5NiA0Nikgcm90YXRlKDEpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIwMiAyMikgcm90YXRlKC0xMykgc2NhbGUoMS4xMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTMxIDEyKSByb3RhdGUoLTM2KSBzY2FsZSguNykiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYwIDIxOCkgcm90YXRlKC0xMTQpIHNjYWxlKDEuMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTc5IDE2MCkgcm90YXRlKC0xMDUpIHNjYWxlKC45OCkiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTE5IDEwOSkgcm90YXRlKC05NCkgc2NhbGUoLjc1KSIvPjx1c2UgaHJlZj0iI3NwcmlnIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg4MSAzNikgcm90YXRlKC01OCkgc2NhbGUoLjU1KSIvPjwvZz4KPC9zdmc+Cg==" alt=""><div class="eyebrow"><i></i> Демопитомник · ${esc(n.city)}</div><h1>${esc(db.people[n.id])}</h1><p>${esc(n.specialty)}</p>${btn('copy','Скопировать ссылку','','share')}</section><div class="sectiontitle"><h2>Оптовый ассортимент</h2></div><div class="pagegrid">${n.stock.map(s=>plantCard(s,n,false)).join('')}</div>`}
-function plantCard(s,n,withLink=true){return `<article class="panel stock-row"><span class="plant">${icon(s.group==='Хвойные'?'tree':'leaf')}</span><h3>${esc(s.name)}</h3><p class="hint">${esc(s.spec)} · ${s.qty} шт.</p><strong class="price">${money(s.price)} <span>/ шт.</span></strong><p class="stock-supplier">${withLink?link('nursery/'+n.id,esc(db.people[n.id])):''}</p>${btn('newlot','Запросить поставку',s.name)}</article>`}
+function plantCard(s,n,withLink=true){
+  const photo = plantPhoto(s);
+  return `<article class="panel stock-row${photo?' stock-row--photo':''}">
+    ${photo || `<span class="plant">${icon(s.group==='Хвойные'?'tree':'leaf')}</span>`}
+    <h3>${esc(s.name)}</h3><p class="hint">${s.spec ? esc(s.spec)+' · ' : ''}${s.qty} шт.</p>
+    <strong class="price">${money(s.price)} <span>/ шт.</span></strong>
+    <p class="stock-supplier">${withLink?link('nursery/'+n.id,esc(db.people[n.id])):''}</p>
+    ${btn('newlot','Запросить поставку',s.name)}</article>`;
+}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(b?.dataset.act==='tab'){offerTab=b.dataset.id;render()}if(b?.dataset.act==='copy'){try{await navigator.clipboard.writeText(location.href);notify('Ссылка скопирована')}catch{dialog('Ссылка на страницу',`<input aria-label="Ссылка" readonly value="${esc(location.href)}">`);body.querySelector('input').select()}}});
-window.addEventListener('hashchange',()=>{if(modal.open)modal.close();window.scrollTo(0,0)});
 function form(op,fields,label){return `<form class="form" data-op="${op}">${fields}<button class="primary" type="submit">${label}</button></form>`}
 function offer(id){const l=getLot(id),o=db.offers.find(o=>o.lot===id&&o.seller===db.me);dialog('Предложить цену',`<p>${esc(l.name)} · ${esc(l.city)}</p><p class="hint">Заполните количество и цену только для тех позиций, которые можете поставить.</p>`+form('offers',rows(l).map((r,i)=>{const old=offerLines(o).find(x=>x.i===i);return `<fieldset><legend>${esc(r.name)} · нужно ${r.qty} шт.</legend><div class="details"><label>Количество, шт.<input type="number" name="q${i}" min="1" max="${r.qty}" value="${old?.qty||''}"></label><label>Цена за штуку, ₸<input type="number" name="p${i}" min="1" value="${old?.price||''}"></label></div></fieldset>`}).join('')+field('Условия и стоимость доставки','delivery','text',`maxlength="160" placeholder="Например, 30 000 ₸ за партию" value="${esc(o?.delivery)}"`),'Сохранить предложение'),{id})}
+function openPlantForm() {
+  const nursery = db.nurseries.find(n => n.id === db.me);
+  if (!nursery) {
+    dialog('Добавить растения',`<p>Выберите демопрофиль питомника, от имени которого добавите растение.</p>
+      <div class="entrylist">${db.nurseries.map(n => btn('plantSupplier',esc(db.people[n.id]),n.id)).join('')}</div>`);
+    return;
+  }
+  dialog('Добавить растения',`<p class="hint">Питомник: ${esc(db.people[nursery.id])}. Позиция сохранится в каталоге этого браузера.</p>`+
+    form('plants',
+      field('Название растения','name','text','maxlength="160"')+
+      `<label>Категория<select name="group"><option value="">Без категории</option>
+        ${marketCategories.map(([name]) => opt(name)).join('')}</select></label>`+
+      field('Цена за штуку, ₸','price','number','min="1" max="1000000000" step="1"')+
+      field('Количество, шт.','qty','number','min="1" max="1000000000" step="1"')+
+      '<label>Фото растения<input required type="file" name="photo" accept="image/jpeg,image/png,image/webp"><span class="hint">JPG, PNG или WebP до 10 МБ</span></label>',
+      'Сохранить растение'));
+}
+
+async function preparePlantPhoto(file) {
+  if (!['image/jpeg','image/png','image/webp'].includes(file.type) || !file.size || file.size > 10000000) {
+    throw new Error('Выберите фото JPG, PNG или WebP до 10 МБ.');
+  }
+  let image;
+  try {
+    image = await createImageBitmap(file);
+  } catch {
+    throw new Error('Не удалось открыть фото. Выберите другой файл.');
+  }
+  try {
+    const ratio = Math.min(1,960 / Math.max(image.width,image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1,Math.round(image.width * ratio));
+    canvas.height = Math.max(1,Math.round(image.height * ratio));
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    const photo = canvas.toDataURL('image/webp',0.8);
+    if (!validPlantPhoto(photo)) throw new Error('Фото слишком большое после обработки. Выберите фото меньшего размера.');
+    return photo;
+  } finally {
+    image.close();
+  }
+}
+
 function newlot(name){const s=db.stock.find(s=>s.name===name);dialog('Новая закупка',form('lots',field('Растение','name','text',`maxlength="160" value="${esc(name)}"`)+field('Размер и упаковка','spec','text',`value="${esc(s?.spec)}" placeholder="2–2,5 м · ком в сетке"`)+select('Группа растений','group',groups)+field('Количество, шт.','qty','number','min="1"')+field('Город доставки','city')+field('Нужно к','date','date'),'Опубликовать закупку'))}
 function newride(kind){dialog(kind,form('rides',field('Откуда','from')+field('Куда','to','text',`value="${esc(route)}"`)+field('Дата погрузки','date','date')+field('Место, габариты и условия','details')+field('Как с вами связаться','contact'),'Опубликовать'),{kind})}
 function thread(){const c=db.chats.find(x=>x.lot===view.id&&x.seller===view.seller);return c?.messages.map(m=>`<div class="bubble ${m.from===db.me?'mine':''}">${m.photo?`<img src="${esc(m.photo)}" alt="Фото партии">`:''}${esc(m.text)}<small>${m.from===db.me?'Вы':esc(db.people[m.from])} · ${new Date(m.time).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</small></div>`).join('')||'<p class="hint">Начните диалог по этой закупке.</p>'}
@@ -503,6 +600,13 @@ function paintThread(){const box=$('.bubblelist');if(!box)return;const html=thre
 let epoch=0;
 async function openChat(id,seller){const l=getLot(id);seller=l.owner===db.me?seller:db.me;const mark=++epoch;await api('chat',{lot:id,seller});await api('read',{lot:id,seller});const state=await api('state');if(mark!==epoch)return;db=state;render();dialog('Переписка',`<div class="chathead"><strong>${esc(db.people[db.me===seller?l.owner:seller])}</strong><p class="hint">${esc(l.name)} · ${l.qty} шт. · ${esc(l.city)} ${btn('detail','К закупке →',id,'quiet')}</p></div><div class="bubblelist" role="log"></div>`+form('message','<label>Сообщение<textarea rows="2" maxlength="2000" name="text" placeholder="Напишите о поставке…"></textarea></label><label>Фото партии (до 1,3 МБ)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>','Отправить'),{type:'chat',id,seller});paintThread()}
 async function action(a,id,seller){switch(a){case'go':go(id);break;case'close':modal.close();break;
+case'openPlant':openPlantForm();break;
+case'plantSupplier':
+  if(!db.nurseries.some(n => n.id===id))break;
+  epoch++;
+  await login(id);
+  openPlantForm();
+  break;
 case'favorite':toggleFavorite(id);break;
 case'favoriteProduct':toggleFavorite(id,'product');break;
 case'clearCatalogGroup':catalogGroup='';if(page==='catalog')go('catalog');else directory(true);break;
@@ -514,6 +618,19 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
 const fileURL=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error('Не удалось прочитать фото'));r.readAsDataURL(f)});
 document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.op)return;e.preventDefault();const send=f.querySelector('[type=submit]');send.disabled=true;$('#err').textContent='';const v=view;try{const data=Object.fromEntries(new FormData(f));const op=f.dataset.op;if(data.qty)data.qty=Number(data.qty);if(data.price)data.price=Number(data.price);
   if(op==='offers'){data.lot=v.id;data.lines=rows(getLot(v.id)).flatMap((r,i)=>data['q'+i]||data['p'+i]?[{i,qty:Number(data['q'+i]),price:Number(data['p'+i])}]:[]);if(!data.lines.length||data.lines.some(r=>!r.qty||!r.price))throw new Error('Заполните количество и цену хотя бы одной позиции.')}
+  if(op==='plants'){
+    const currentToken=token;
+    data.photo=await preparePlantPhoto(data.photo);
+    if(token!==currentToken||view!==v||!modal.open)return;
+    await api(op,data);
+    db=await api('state');
+    if(view!==v||!modal.open)return;
+    catalogSearch=$('#market-query').value='';
+    catalogGroup=regionFilter=marketRegion='';
+    go('catalog');
+    notify('Растение добавлено в каталог');
+    return;
+  }
   if(op==='rides')data.kind=v.kind;if(op==='message'){data.lot=v.id;data.seller=v.seller;if(data.photo.size>1300000)throw new Error('Фото должно быть меньше 1,3 МБ');data.photo=data.photo.size?await fileURL(data.photo):''}await api(op,data);db=await api('state');render();if(view!==v||!modal.open)return;if(op==='message'){f.reset();paintThread()}else if(op==='offers'){offerTab='quotes';details(v.id);notify('Предложение сохранено')}else{if(op==='lots'){query=city=group='';sort='new'}else route='';go(op==='rides'?'rides':'feed');notify('Объявление опубликовано')}}catch(e){fail(e)}finally{send.disabled=false}});
 let polling=false;
 async function poll(){if(!db||polling||document.hidden)return;polling=true;const mark=epoch,currentToken=token;try{const state=await api('state');if(mark!==epoch||currentToken!==token)return;db=state;chrome();if(view?.type==='chat'&&modal.open){paintThread();const c=db.chats.find(c=>c.lot===view.id&&c.seller===view.seller);if(c&&unread(c)){await api('read',{lot:view.id,seller:view.seller});for(const m of c.messages)if(m.from!==db.me)m.read=true;chrome()}}else if(page==='notifications')notifications();else if(page==='inbox'&&!globalThis.pagesAccount)inbox();else if(page==='feed'&&!modal.open)results()}catch{/* Следующая синхронизация повторит запрос. */}finally{polling=false}}

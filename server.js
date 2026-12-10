@@ -4,6 +4,7 @@ const { extname, join } = require('node:path');
 
 // The public page and its local theme assets.
 const page = readFileSync(join(__dirname, 'index.html'));
+const demoPage = readFileSync(join(__dirname, 'demo', 'index.html'));
 const assetTypes = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
@@ -29,16 +30,23 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  if (path !== '/' && path !== '/index.html') {
+  if (path === '/demo') {
+    res.writeHead(308, { Location: '/demo/' }).end();
+    return;
+  }
+  const content = path === '/' || path === '/index.html' ? page
+    : path === '/demo/' || path === '/demo/index.html' ? demoPage
+    : null;
+  if (!content) {
     res.writeHead(404).end();
     return;
   }
   res.writeHead(200, {
     'Content-Type': 'text/html; charset=utf-8',
-    'Content-Length': page.length,
+    'Content-Length': content.length,
     'Cache-Control': 'no-cache'
   });
-  res.end(req.method === 'HEAD' ? undefined : page);
+  res.end(req.method === 'HEAD' ? undefined : content);
 });
 
 // Hosts may assign a TCP port or, under IIS, a named pipe.
