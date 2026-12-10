@@ -7,7 +7,8 @@ const page = readFileSync(join(__dirname, 'index.html'));
 const assetTypes = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
-  '.webp': 'image/webp'
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2'
 };
 const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -16,7 +17,7 @@ const server = http.createServer((req, res) => {
   }
   const path = req.url.split('?')[0];
   const assetType = assetTypes[extname(path)];
-  if (assetType && /^\/assets\/dendro\/(?:[a-z]+\/)?[a-z0-9-]+\.(?:css|svg|webp)$/.test(path)) {
+  if (assetType && /^\/assets\/dendro\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.(?:css|svg|webp|woff2)$/.test(path)) {
     readFile(join(__dirname, path.slice(1)), (error, asset) => {
       if (error) {
         res.writeHead(error.code === 'ENOENT' ? 404 : 500).end();
