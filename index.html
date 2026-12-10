@@ -75,7 +75,32 @@
   </div>
 </header>
 
-<nav id="dock" aria-label="Быстрое меню"></nav><main id="main"><p>Загружаем биржу…</p></main><dialog id="modal"><div id="modalbody"></div></dialog><div id="toast" role="status"></div><script type="module">// Public Pages view: the account button leads to the shared server, never to a simulated login.
+<nav id="dock" aria-label="Быстрое меню"></nav><main id="main"><p>Загружаем биржу…</p></main>
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    <a href="#home" class="brand market-brand" aria-label="Dendro.kz — на главную">
+      <img class="dendro-logo" src="./assets/dendro/logo/logo-horizontal.svg" alt="" width="142" height="33">
+      <img class="market-logo-dark" src="./assets/dendro/logo/logo-horizontal-inverse.svg" alt="" width="142" height="33">
+    </a>
+    <nav class="site-footer-links" aria-label="Разделы сайта">
+      <a href="#catalog">Каталог</a>
+      <a href="#feed">Заявки</a>
+      <a href="#rides">Попутки</a>
+    </nav>
+    <nav class="site-footer-links" aria-label="О проекте и помощь">
+      <a href="#home/about">О проекте</a>
+      <a href="#home/faq">Частые вопросы</a>
+      <a href="#home/data">Данные в демоверсии</a>
+    </nav>
+    <div class="site-footer-share" role="group" aria-label="Поделиться сайтом">
+      <p>Поделиться</p>
+      <a id="footer-share-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      <a id="footer-share-x" target="_blank" rel="noopener noreferrer">X (Twitter)</a>
+      <button type="button" data-act="copySite">Скопировать ссылку</button>
+    </div>
+  </div>
+</footer>
+<dialog id="modal"><div id="modalbody"></div></dialog><div id="toast" role="status"></div><script type="module">// Public Pages view: the account button leads to the shared server, never to a simulated login.
 const pilotOrigin='https://musical-spork-v6w9vp4qxrpw365j-4181.app.github.dev';
 globalThis.pagesAccount=()=>{
   main.innerHTML=heading('Личный кабинет','Войдите в свой кабинет или зарегистрируйте компанию.')+'<section class="panel"><div class="btns"><button class="primary" data-account="login">Войти</button><button data-account="register">Регистрация</button></div><p role="status" class="hint"></p></section>';
@@ -323,15 +348,18 @@ function homeInformation(){
   const roles=[['feed','Закупаю растения','Укажите размер, количество и город доставки. Питомники смогут предложить всю партию или её часть.',btn('newlot','Разместить закупку','','quiet')],['tree','Представляю питомник','Найдите закупку под свой ассортимент. Предложите цену и отправьте покупателю фото партии.',link('feed','Смотреть заявки →')],['rides','Ищу машину или догруз','Посмотрите, кто едет в нужном направлении, или предложите свободное место в своей машине.',link('rides','Открыть попутки →')]];
   const faq=[['Можно предложить только часть заказа?','Да. В закупке нажмите «Предложить цену» и заполните только нужные строки. Если покупателю нужны 40 елей, а у вас есть 30, укажите 30 и цену за штуку.'],['Чем наличие по прайсу отличается от коммерческого предложения?','Во вкладке «Есть в питомниках» показан ассортимент, совпадающий с заявкой по растению и размеру. Коммерческое предложение (КП) — ответ питомника именно на эту закупку, с количеством, ценой и условиями доставки.'],['Где уточнить условия и попросить фото партии?','У питомника в карточке закупки есть кнопка «Задать вопрос покупателю». Покупатель может открыть чат рядом с предложением поставщика. В обоих случаях диалог останется привязан к закупке.'],['Как найти попутную машину?','Нажмите «Найти догруз» в закупке: увидите рейсы в город доставки. Если подходящего нет, выберите «Ищу машину» и укажите маршрут, дату и габариты груза.'],['На сайте настоящие закупки?',`Сейчас это демонстрация: закупки, питомники и остатки учебные. ${globalThis.ormanBrowserAPI?'Ваши заявки и сообщения сохраняются только в этом браузере. Чтобы посмотреть обе стороны диалога, откройте вторую вкладку и выберите другой демопрофиль.':'В разделе «Профиль» можно переключиться между покупателем и питомником, чтобы проверить обе стороны сделки.'}`]];
   return `<div class="market-information">
-    <details><summary>О проекте</summary><div class="market-info-body">
+    <details id="home-about"><summary>О проекте</summary><div class="market-info-body">
       <h2>Зачем мы делаем Dendro.kz</h2><p>Чтобы озеленить один двор, закупщику приходится сверять прайсы из разных чатов, обзванивать питомники и отдельно искать машину. Мы собираем список растений, предложения поставщиков и переписку по каждой закупке в одном месте.</p>
       <p>${link('nurseries','Найти питомник')} · ${link('lot/garden','Посмотреть пример закупки →')}</p>${sample}
     </div></details>
     <details><summary>С чего начать?</summary><div class="market-info-body home-roles">
       ${roles.map(([symbol,title,desc,cta])=>`<article><span class="home-icon">${icon(symbol)}</span><h3>${title}</h3><p>${desc}</p>${cta}</article>`).join('')}
     </div></details>
-    <details><summary>Частые вопросы</summary><div class="market-info-body">
+    <details id="home-faq"><summary>Частые вопросы</summary><div class="market-info-body">
       ${faq.map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}
+    </div></details>
+    <details id="home-data"><summary>Данные в демоверсии</summary><div class="market-info-body">
+      <p>Добавленные растения, фото, заявки, переписка, избранное и просмотры сохраняются в этом браузере. Если очистить данные сайта, изменения исчезнут. Переход в рабочий личный кабинет открывает отдельный сайт.</p>
     </div></details>
   </div>`;
 }
@@ -517,11 +545,23 @@ $('#market-menu').addEventListener('click',event => {
   $('#market-menu summary').focus();
 });
 
+function homeWithInformation(section) {
+  home();
+  if (!['about','faq','data'].includes(section)) return;
+  const details = $('#home-'+section);
+  details.open = true;
+  requestAnimationFrame(() => {
+    if (!details.isConnected) return;
+    details.scrollIntoView({block:'start'});
+    details.querySelector('summary').focus({preventScroll:true});
+  });
+}
+
 function render(){const [p,id]=location.hash.slice(1).split('/');page=p||'home';
 if(page==='catalog'){
   catalogGroup=marketCategories.find(category=>category[1]===id)?.[0]||'';
   if(catalogGroup)catalogSearch=$('#market-query').value='';
-}const pages={home,feed,catalog:()=>directory(false),nurseries:()=>directory(true),nursery:()=>nurseryPage(id),lot:()=>lotPage(id),rides,profile,inbox,notifications,favorites:favoritesPage};if(globalThis.pagesAccount){pages.profile=pages.inbox=globalThis.pagesAccount}if(!Object.hasOwn(pages,page))page='home';syncMarketHeader();chrome();pages[page]()}
+}const pages={home:()=>homeWithInformation(id),feed,catalog:()=>directory(false),nurseries:()=>directory(true),nursery:()=>nurseryPage(id),lot:()=>lotPage(id),rides,profile,inbox,notifications,favorites:favoritesPage};if(globalThis.pagesAccount){pages.profile=pages.inbox=globalThis.pagesAccount}if(!Object.hasOwn(pages,page))page='home';syncMarketHeader();chrome();pages[page]()}
 function dialog(title,html,state={}){view=state;body.innerHTML=`<div class="modaltop"><h2>${esc(title)}</h2><button class="iconbtn" aria-label="Закрыть" data-act="close">${icon('x')}</button></div>${html}<p class="error" id="err" role="alert"></p>`;modal.setAttribute('aria-label',title);if(!modal.open)modal.showModal()}
 modal.addEventListener('close',()=>{if(!modal.open)view=null});modal.onclick=e=>{if(e.target===modal){const b=modal.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close()}};
 function details(id){go('lot/'+id)}
@@ -548,7 +588,29 @@ function plantCard(s,n,withLink=true){
     <p class="stock-supplier">${withLink?link('nursery/'+n.id,esc(db.people[n.id])):''}</p>
     ${btn('newlot','Запросить поставку',s.name)}</article>`;
 }
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(b?.dataset.act==='tab'){offerTab=b.dataset.id;render()}if(b?.dataset.act==='copy'){try{await navigator.clipboard.writeText(location.href);notify('Ссылка скопирована')}catch{dialog('Ссылка на страницу',`<input aria-label="Ссылка" readonly value="${esc(location.href)}">`);body.querySelector('input').select()}}});
+const publicSiteUrl = 'https://qatemirlan.github.io/orman-kz-demo/';
+$('#footer-share-whatsapp').href = 'https://wa.me/?text='+encodeURIComponent(publicSiteUrl);
+$('#footer-share-x').href = 'https://twitter.com/intent/tweet?url='+encodeURIComponent(publicSiteUrl);
+
+async function copySiteLink(url) {
+  try {
+    await navigator.clipboard.writeText(url);
+    notify('Ссылка скопирована');
+  } catch {
+    dialog('Ссылка на страницу',`<input aria-label="Ссылка" readonly value="${esc(url)}">`);
+    body.querySelector('input').select();
+  }
+}
+
+document.addEventListener('click',e=>{
+  const button=e.target.closest('[data-act]');
+  if(button?.dataset.act==='tab'){
+    offerTab=button.dataset.id;
+    render();
+  }
+  if(button?.dataset.act==='copy')void copySiteLink(location.href);
+  if(button?.dataset.act==='copySite')void copySiteLink(publicSiteUrl);
+});
 window.addEventListener('hashchange',()=>{if(modal.open)modal.close();window.scrollTo(0,0)});
 function form(op,fields,label){return `<form class="form" data-op="${op}">${fields}<button class="primary" type="submit">${label}</button></form>`}
 function offer(id){const l=getLot(id),o=db.offers.find(o=>o.lot===id&&o.seller===db.me);dialog('Предложить цену',`<p>${esc(l.name)} · ${esc(l.city)}</p><p class="hint">Заполните количество и цену только для тех позиций, которые можете поставить.</p>`+form('offers',rows(l).map((r,i)=>{const old=offerLines(o).find(x=>x.i===i);return `<fieldset><legend>${esc(r.name)} · нужно ${r.qty} шт.</legend><div class="details"><label>Количество, шт.<input type="number" name="q${i}" min="1" max="${r.qty}" value="${old?.qty||''}"></label><label>Цена за штуку, ₸<input type="number" name="p${i}" min="1" value="${old?.price||''}"></label></div></fieldset>`}).join('')+field('Условия и стоимость доставки','delivery','text',`maxlength="160" placeholder="Например, 30 000 ₸ за партию" value="${esc(o?.delivery)}"`),'Сохранить предложение'),{id})}
