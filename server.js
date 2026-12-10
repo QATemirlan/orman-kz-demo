@@ -1,15 +1,32 @@
 const http = require('node:http');
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
+const { readFile, readFileSync } = require('node:fs');
+const { extname, join } = require('node:path');
 
-// The demo is self-contained: its styles, scripts and images are in index.html.
+// The public page and its local theme assets.
 const page = readFileSync(join(__dirname, 'index.html'));
+const assetTypes = {
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp'
+};
 const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;
   }
   const path = req.url.split('?')[0];
+  const assetType = assetTypes[extname(path)];
+  if (assetType && /^\/assets\/dendro\/(?:[a-z]+\/)?[a-z0-9-]+\.(?:css|svg|webp)$/.test(path)) {
+    readFile(join(__dirname, path.slice(1)), (error, asset) => {
+      if (error) {
+        res.writeHead(error.code === 'ENOENT' ? 404 : 500).end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': assetType, 'Content-Length': asset.length });
+      res.end(req.method === 'HEAD' ? undefined : asset);
+    });
+    return;
+  }
   if (path !== '/' && path !== '/index.html') {
     res.writeHead(404).end();
     return;
