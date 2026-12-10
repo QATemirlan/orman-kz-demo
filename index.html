@@ -575,7 +575,7 @@ function directory(nurs) {
   main.innerHTML = sectionBanner('catalog','Каталог','Питомники Казахстана и их оптовый ассортимент · демоданные')+`
     ${catalogControls(nurs)}
     ${marketDirectoryFilters()}
-    <div class="pagegrid directory directory--${catalogView}">${cards.join('') || panel(empty)}</div>`;
+    <div class="pagegrid directory directory--${catalogView}${nurs ? ' directory--nurseries' : ''}">${cards.join('') || panel(empty)}</div>`;
   $('#region').onchange = event => {
     regionFilter=event.target.value;
     directory(nurs);
