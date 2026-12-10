@@ -831,3 +831,9 @@ html { scroll-padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
     inset: 6px 4px auto auto;
   }
 }
+
+.directory--nurseries > .panel { min-width: 0; overflow-wrap: anywhere; }
+.directory--nurseries > .panel .eyebrow { display: block; }
+@media (max-width: 400px) {
+  .directory.directory--nurseries.directory--grid { grid-template-columns: 1fr; }
+}

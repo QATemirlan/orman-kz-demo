@@ -570,7 +570,7 @@ function directory(nurs) {
     ${!nurs && db.nurseries.some(n => n.id===db.me)
         ? `<div class="btns">${btn('openPlant','Добавить растения','','primary')}</div>` : ''}
     ${marketDirectoryFilters()}
-    <div class="pagegrid directory directory--${catalogView}">${cards.join('') || panel(empty)}</div>`;
+    <div class="pagegrid directory directory--${catalogView}${nurs ? ' directory--nurseries' : ''}">${cards.join('') || panel(empty)}</div>`;
   $('#region').onchange = event => {
     regionFilter=event.target.value;
     directory(nurs);
