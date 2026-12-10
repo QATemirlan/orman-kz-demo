@@ -629,3 +629,54 @@ html main:has(> .market-home) {
   .pagegrid .stock-row--photo .stock-supplier { grid-area: 3 / 2; }
   .pagegrid .stock-row--photo button { grid-area: 3 / 3; }
 }
+
+body:has(> .site-footer) {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+main:has(+ .site-footer) { flex: 1; width: 100%; padding-bottom: 40px; }
+.site-footer {
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.site-footer-inner {
+  width: 100%;
+  max-width: var(--d-container);
+  margin-inline: auto;
+  padding: 24px 32px;
+  display: grid;
+  grid-template-columns: minmax(150px,1fr) repeat(3,minmax(0,auto));
+  align-items: start;
+  gap: 16px clamp(24px,5vw,72px);
+}
+.site-footer-inner .market-brand { justify-self: start; }
+.site-footer-inner .market-brand :is(.dendro-logo,.market-logo-dark) { width: 142px; }
+.site-footer-links, .site-footer-share { display: flex; flex-direction: column; align-items: flex-start; }
+.site-footer a, .site-footer button {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.site-footer a { display: inline-flex; align-items: center; min-height: 33px; text-decoration: none; }
+.site-footer button {
+  padding: 0;
+  min-height: 33px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+}
+.site-footer :is(a,button):hover { color: var(--green); text-decoration: underline; }
+.site-footer-share p { font-size: 13px; font-weight: 750; color: var(--ink); }
+.market-information > details { scroll-margin-top: 16px; }
+@media (max-width: 760px) {
+  main:has(+ .site-footer) { padding-bottom: 25px; }
+  .site-footer-inner {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    padding: 18px 16px max(90px,calc(80px + env(safe-area-inset-bottom)));
+    gap: 12px 16px;
+  }
+  .site-footer-share { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+  .site-footer-inner .market-brand { grid-column: 1 / -1; }
+  .site-footer :is(a,button) { min-height: 36px; }
+}
