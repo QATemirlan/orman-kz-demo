@@ -587,3 +587,27 @@ html main:has(> .market-home) {
   .market-request-row .lot-favorite { width: 34px; height: 38px; }
   .market-request-row .market-request { padding-right: 4px; }
 }
+
+.market-product { position: relative; }
+.market-product-bookmark {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #4b5350;
+}
+.market-product-bookmark .ico {
+  width: 23px;
+  height: 23px;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
+}
+.market-product-bookmark:hover, .market-product-bookmark[aria-pressed="true"] { color: var(--d-brand); }
+.market-product-bookmark[aria-pressed="true"] .ico { fill: currentColor; }
+.favorite-products { margin-block: 22px; }
+.favorite-products h2 { margin-bottom: 10px; }

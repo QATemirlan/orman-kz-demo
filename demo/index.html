@@ -182,7 +182,8 @@ const engagementPrefix = 'dendro-lots-v1:';
 const engagementViewer = () => globalThis.pagesAccount ? 'public' : 'demo:'+db.me;
 const engagementKey = (kind,id,viewer=engagementViewer()) =>
   engagementPrefix + JSON.stringify([kind,id,viewer]);
-const isFavorite = id => localStorage.getItem(engagementKey('favorite',id)) === '1';
+const isFavorite = (id,kind='favorite') => localStorage.getItem(engagementKey(kind,id)) === '1';
+const productFavoriteId = ({plant,nursery}) => JSON.stringify([nursery.id,plant.name,plant.spec]);
 
 function viewCount(id) {
   const viewers = globalThis.pagesAccount ? ['public'] : Object.keys(db.people).map(name => 'demo:'+name);
@@ -204,11 +205,26 @@ function favoriteButton(lot) {
   </button>`;
 }
 
+function productBookmark(entry) {
+  const id = productFavoriteId(entry), saved = isFavorite(id,'product');
+  return `<button type="button" class="market-product-bookmark" data-act="favoriteProduct" data-id="${esc(id)}"
+    aria-pressed="${saved}" aria-label="В избранном: ${esc(entry.plant.name)}"
+    title="${saved ? 'Убрать из избранного' : 'Добавить в избранное'}">
+    <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
+  </button>`;
+}
+
 function favoritesPage() {
   const saved = db.lots.filter(lot => isFavorite(lot.id));
-  main.innerHTML = heading('Избранное','Сохранённые заявки в этом браузере.')+
-    `<div id="favorites-list">${saved.map(lot => card(lot,true)).join('') ||
-      panel('Пока ничего не сохранено. '+link('feed','Смотреть заявки'))}</div>`;
+  const products = entriesFor(db.nurseries).filter(entry => isFavorite(productFavoriteId(entry),'product'));
+  main.innerHTML = heading('Избранное','Сохранённые заявки и растения в этом браузере.')+
+    `<section aria-label="Сохранённые заявки"><h2>Заявки</h2><div id="favorites-list">
+      ${saved.map(lot => card(lot,true)).join('') || panel('Пока нет сохранённых заявок. '+link('feed','Смотреть заявки'))}
+    </div></section>
+    <section class="favorite-products" aria-label="Сохранённые растения"><h2>Растения</h2>
+      ${products.length ? `<div class="market-products">${products.map(homeProduct).join('')}</div>`
+        : panel('Пока нет сохранённых растений. '+link('home','Открыть витрину'))}
+    </section>`;
 }
 
 function refreshEngagement() {
@@ -216,8 +232,8 @@ function refreshEngagement() {
     favoritesPage();
     return;
   }
-  for (const button of main.querySelectorAll('.lot-favorite')) {
-    const saved = isFavorite(button.dataset.id);
+  for (const button of main.querySelectorAll('.lot-favorite,.market-product-bookmark')) {
+    const saved = isFavorite(button.dataset.id,button.dataset.act==='favoriteProduct'?'product':'favorite');
     button.setAttribute('aria-pressed',String(saved));
     button.title = saved ? 'Убрать из избранного' : 'Добавить в избранное';
   }
@@ -225,14 +241,14 @@ function refreshEngagement() {
   if (count) count.textContent = viewCount(count.dataset.lotViewCount);
 }
 
-function toggleFavorite(id) {
-  if (!getLot(id)) return;
-  const saved = isFavorite(id), key = engagementKey('favorite',id);
+function toggleFavorite(id,kind='favorite') {
+  if (kind==='favorite' ? !getLot(id) : !entriesFor(db.nurseries).some(entry => productFavoriteId(entry)===id)) return;
+  const saved = isFavorite(id,kind), key = engagementKey(kind,id);
   if (saved) localStorage.removeItem(key);
   else localStorage.setItem(key,'1');
   const focused = document.activeElement;
   refreshEngagement();
-  if (!focused.isConnected) (main.querySelector('.lot-favorite') || main.querySelector('a'))?.focus();
+  if (!focused.isConnected) (main.querySelector('.lot-favorite,.market-product-bookmark') || main.querySelector('a'))?.focus();
   notify(saved ? 'Убрано из избранного' : 'Добавлено в избранное');
 }
 
@@ -318,6 +334,7 @@ function homeProduct({plant,nursery}) {
       class="market-product-photo" ${sample ? 'data-photo="sample"' : ''}>
       ${picture ? marketImage('images/'+picture+'.webp','loading="lazy"') : marketIcon('sprout')}
     </a>
+    ${productBookmark({plant,nursery})}
     <div class="market-product-body">
       <h3>${detail}</h3><p class="market-product-spec">${esc(plant.spec)}</p>
       <p class="market-product-price">${money(plant.price)} <small>/ шт.</small></p>
@@ -378,12 +395,12 @@ function home() {
         </section>
         <aside class="market-supplier">
           <h2>Вы питомник<br>или поставщик?</h2>
-          <p>Находите оптовые заявки и предлагайте поставку растений из вашего ассортимента.</p>
-          ${link('feed',marketIcon('requests','market-icon-white')+'Смотреть заявки','d-btn d-btn--primary')}
+          <p>Размещайте ассортимент и получайте оптовые заказы со всего Казахстана.</p>
+          ${link('profile',marketIcon('upload','market-icon-white')+'Добавить растения','d-btn d-btn--primary')}
         </aside>
       </div>
-      <section class="market-section" aria-label="Позиции в каталоге">
-        ${marketHeading('Позиции в каталоге','catalog','Весь каталог')}
+      <section class="market-section" aria-label="Популярные позиции в каталоге">
+        ${marketHeading('Популярные позиции в каталоге','catalog','Весь каталог')}
         ${uniqueProducts.length
           ? `<div class="market-products">${uniqueProducts.map(homeProduct).join('')}</div><p class="market-image-note">Изображения в витрине иллюстративные.</p>`
           : '<p class="market-empty d-card">В выбранном регионе пока нет растений в каталоге.</p>'}
@@ -487,6 +504,7 @@ let epoch=0;
 async function openChat(id,seller){const l=getLot(id);seller=l.owner===db.me?seller:db.me;const mark=++epoch;await api('chat',{lot:id,seller});await api('read',{lot:id,seller});const state=await api('state');if(mark!==epoch)return;db=state;render();dialog('Переписка',`<div class="chathead"><strong>${esc(db.people[db.me===seller?l.owner:seller])}</strong><p class="hint">${esc(l.name)} · ${l.qty} шт. · ${esc(l.city)} ${btn('detail','К закупке →',id,'quiet')}</p></div><div class="bubblelist" role="log"></div>`+form('message','<label>Сообщение<textarea rows="2" maxlength="2000" name="text" placeholder="Напишите о поставке…"></textarea></label><label>Фото партии (до 1,3 МБ)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>','Отправить'),{type:'chat',id,seller});paintThread()}
 async function action(a,id,seller){switch(a){case'go':go(id);break;case'close':modal.close();break;
 case'favorite':toggleFavorite(id);break;
+case'favoriteProduct':toggleFavorite(id,'product');break;
 case'clearCatalogGroup':catalogGroup='';if(page==='catalog')go('catalog');else directory(true);break;
 case'clearCatalogSearch':catalogSearch=$('#market-query').value='';directory(page==='nurseries');break;
 case'catalogRequests':query=catalogSearch;city=marketRegion;group='';go('feed');break;
