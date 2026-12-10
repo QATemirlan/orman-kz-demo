@@ -1,0 +1,35 @@
+/* Dendro Light v1.0 | Canonical design tokens. Keep these names & values. */
+:root {
+  --d-brand: #064D32;
+  --d-brand-hover: #043E28;
+  --d-brand-active: #033320;
+  --d-accent: #95D53B;
+  --d-accent-soft: #E9F2E5;
+  --d-bg: #F6F8F5;
+  --d-surface: #FFFFFF;
+  --d-text: #182820;
+  --d-muted: #51645A;
+  --d-border: #DCE6DD;
+  --d-focus: #16784F;
+  --d-success: #216A31;
+  --d-success-bg: #E0F2D7;
+  --d-warning: #775A0B;
+  --d-warning-bg: #FFF3CE;
+  --d-danger: #A22C30;
+  --d-danger-bg: #FDEBEC;
+  --d-neutral-bg: #E9EEEB;
+  --d-font-heading: 'Manrope', 'Inter', Arial, sans-serif;
+  --d-font-body: 'Inter', Arial, sans-serif;
+  --d-radius-sm: 8px;
+  --d-radius-md: 12px;
+  --d-radius-lg: 16px;
+  --d-radius-xl: 24px;
+  --d-shadow-card: 0 2px 8px rgba(6,77,50,.055);
+  --d-shadow-hover: 0 6px 18px rgba(6,77,50,.10);
+  --d-space-1: 4px; --d-space-2: 8px; --d-space-3: 12px; --d-space-4: 16px;
+  --d-space-5: 20px; --d-space-6: 24px; --d-space-8: 32px; --d-space-10: 40px; --d-space-12: 48px;
+  --d-container: 1440px;
+  --d-icon: 24px;
+  --d-duration: 180ms;
+  --d-easing: cubic-bezier(.2,.65,.3,1);
+}

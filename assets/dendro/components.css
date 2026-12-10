@@ -1,0 +1,22 @@
+/* Namespaced components; opt-in only. Map existing classes in source, do not blindly override. */
+.d-btn {font-family:var(--d-font-body);font-size:14px;font-weight:650;min-height:44px;padding:10px 16px;border-radius:var(--d-radius-sm);border:1px solid transparent;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-decoration:none;line-height:1.4;transition:background var(--d-duration),border-color var(--d-duration),box-shadow var(--d-duration);}
+.d-btn--primary{background:var(--d-brand);color:white;}
+.d-btn--primary:hover{background:var(--d-brand-hover);}
+.d-btn--primary:active{background:var(--d-brand-active);}
+.d-btn--secondary{background:var(--d-surface);color:var(--d-brand);border-color:var(--d-brand);}
+.d-btn--secondary:hover{background:var(--d-accent-soft);}
+.d-btn--accent{background:var(--d-accent);color:var(--d-text);}
+.d-btn:disabled,.d-btn[aria-disabled=true]{opacity:.5;cursor:not-allowed;}
+.d-btn:focus-visible,.d-input:focus-visible,.d-focus:focus-visible {outline:3px solid var(--d-focus);outline-offset:3px;}
+.d-input{font-family:var(--d-font-body);font-size:14px;min-height:44px;border:1px solid var(--d-border);background:var(--d-surface);border-radius:var(--d-radius-sm);padding:10px 14px;color:var(--d-text);min-width:0;}
+.d-input::placeholder{color:var(--d-muted);}
+.d-card{background:var(--d-surface);border:1px solid var(--d-border);border-radius:var(--d-radius-md);box-shadow:var(--d-shadow-card);overflow:hidden;}
+.d-badge{font:600 12px/1.35 var(--d-font-body);display:inline-flex;align-items:center;border-radius:99px;padding:3px 9px;white-space:nowrap;}
+.d-badge--success{background:var(--d-success-bg);color:var(--d-success);}
+.d-badge--warning{background:var(--d-warning-bg);color:var(--d-warning);}
+.d-badge--neutral{background:var(--d-neutral-bg);color:var(--d-muted);}
+.d-badge--danger{background:var(--d-danger-bg);color:var(--d-danger);}
+.d-icon{width:20px;height:20px;flex:none;display:inline-block;vertical-align:middle;}
+.d-icon--white{filter:brightness(0) invert(1);}
+.d-price{font-weight:750;font-variant-numeric:tabular-nums;color:var(--d-brand);letter-spacing:-.02em;}
+@media(prefers-reduced-motion:reduce){.d-btn{transition:none;}}
