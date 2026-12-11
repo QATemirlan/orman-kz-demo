@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:18.7-bookworm
+    environment:
+      POSTGRES_DB: dendro_dev
+      POSTGRES_PASSWORD: local-demo-admin
+      DENDRO_MIGRATOR_PASSWORD: local-demo-migrator
+      DENDRO_APP_PASSWORD: local-demo-app
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "dendro_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:

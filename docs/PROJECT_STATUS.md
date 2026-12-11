@@ -43,3 +43,7 @@ GitHub Actions запускает `demo-regression` на Pull Request в `main` 
 ## PLAN-002 · Решения утверждены
 
 Владелец утвердил архитектуру DATA-001 и продуктовые направления D-01–D-07 с уточнениями. Учтены электронная почта и телефон, справочники всего Казахстана, русская и казахская локализация и обязательность Telegram, ИИ и WhatsApp. SMS-провайдер выбирается отдельно. [Решения](PRODUCT_REQUIREMENTS.md) · [План реализации](IMPLEMENTATION_PLAN.md) · [PR №12](https://github.com/QATemirlan/orman-kz-demo/pull/12)
+
+## DATA-001 · Backend готов к независимому ревью
+
+В отдельном пакете `backend/` реализованы Fastify, подключения к PostgreSQL 18, версионная миграция, двуязычные справочники регионов, единиц и категорий, проверки живости и готовности. Роль приложения читает справочники, миграции запускаются под отдельной ролью. Интеграционные тесты используют одноразовую PostgreSQL и синтетические записи. Публичная витрина и рабочий VPS продолжают обслуживать демо. [PR №13](https://github.com/QATemirlan/orman-kz-demo/pull/13) · [Тесты backend](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48847092631) · [Регрессия витрины](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48847092504)

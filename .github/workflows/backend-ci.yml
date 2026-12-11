@@ -1,0 +1,54 @@
+name: Backend integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - backend/**
+      - .github/workflows/backend-ci.yml
+  push:
+    branches: [main]
+    paths:
+      - backend/**
+      - .github/workflows/backend-ci.yml
+
+permissions:
+  contents: read
+
+jobs:
+  backend-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:18.7-bookworm
+        env:
+          POSTGRES_DB: dendro_ci
+          POSTGRES_PASSWORD: local-ci-admin
+          DENDRO_MIGRATOR_PASSWORD: local-ci-migrator
+          DENDRO_APP_PASSWORD: local-ci-app
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d dendro_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - name: Initialize isolated database roles
+        run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d dendro_ci < database/init.sql
+      - run: npm test
+        env:
+          DATABASE_URL: postgresql://dendro_app:local-ci-app@127.0.0.1:${{ job.services.postgres.ports[5432] }}/dendro_ci
+          MIGRATION_DATABASE_URL: postgresql://dendro_migrator:local-ci-migrator@127.0.0.1:${{ job.services.postgres.ports[5432] }}/dendro_ci
