@@ -1,0 +1,45 @@
+name: Generate DATA-001 lockfile
+on:
+  push:
+    branches: [verify/dendro-public-http]
+    paths: [.github/workflows/generate-data-001-lock.yml]
+permissions: {}
+jobs:
+  lockfile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Resolve pinned backend dependencies
+        run: |
+          mkdir "$RUNNER_TEMP/dendro-lock"
+          cd "$RUNNER_TEMP/dendro-lock"
+          cat > package.json <<'PACKAGE'
+          {
+            "name": "dendro-backend",
+            "version": "0.1.0",
+            "private": true,
+            "type": "module",
+            "engines": { "node": "24.x" },
+            "scripts": {
+              "start": "node src/server.js",
+              "migrate": "node scripts/migrate.js",
+              "seed:demo": "node scripts/seed-demo.js",
+              "test": "node --test"
+            },
+            "dependencies": {
+              "fastify": "5.12.8",
+              "pg": "8.23.1"
+            },
+            "devDependencies": {
+              "node-pg-migrate": "9.0.1"
+            }
+          }
+          PACKAGE
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          printf 'DENDRO_LOCK_BASE64 '
+          gzip -c package-lock.json | base64 -w0
+          printf '\n'
