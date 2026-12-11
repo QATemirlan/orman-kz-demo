@@ -25,9 +25,9 @@ const messages = {
   },
 };
 
-export async function accountRequest(path, payload) {
+export async function accountRequest(path, payload, method = payload === undefined ? 'GET' : 'POST') {
   const response = await fetch('/api/v1' + path, {
-    method: payload === undefined ? 'GET' : 'POST',
+    method,
     credentials: 'same-origin',
     cache: 'no-store',
     signal: AbortSignal.timeout(8000),
@@ -36,7 +36,10 @@ export async function accountRequest(path, payload) {
       body: JSON.stringify(payload),
     }),
   });
-  if (!response.ok) throw Object.assign(new Error('Account request failed'), { status: response.status });
+  if (!response.ok) {
+    const failure = await response.json().catch(() => null);
+    throw Object.assign(new Error('Account request failed'), { status: response.status, code: failure?.error });
+  }
   return response.status === 204 ? null : response.json();
 }
 

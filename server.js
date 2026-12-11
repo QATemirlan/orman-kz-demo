@@ -24,7 +24,19 @@ const authRoutes = new Map([
   ['/api/v1/auth/recover', 'POST'],
   ['/api/v1/auth/reset', 'POST'],
 ]);
-const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js']);
+const companyId = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const companyRoutes = [
+  [/^\/api\/v1\/companies$/, ['GET', 'POST']],
+  [/^\/api\/v1\/reference\/regions$/, ['GET']],
+  [/^\/api\/v1\/company-invitations\/accept$/, ['POST']],
+  [new RegExp('^/api/v1/companies/' + companyId + '$','i'), ['GET', 'PATCH']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/members$','i'), ['GET']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/members/' + companyId + '$','i'), ['PATCH', 'DELETE']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/invitations$','i'), ['POST']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/invitations/' + companyId + '$','i'), ['DELETE']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/review$','i'), ['GET', 'POST']],
+];
+const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js', '/assets/dendro/company-api.js']);
 const assetTypes = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
@@ -65,7 +77,7 @@ function forwardPreview(req, res, port, authRoute = false) {
     else res.writeHead(503, { 'Cache-Control': 'no-store' }).end();
   });
   res.once('close', () => upstream.destroy());
-  if (authRoute && req.method === 'POST') {
+  if (authRoute && !['GET', 'HEAD'].includes(req.method)) {
     req.once('error', () => upstream.destroy());
     req.pipe(upstream);
   } else {
@@ -79,10 +91,11 @@ function createStorefrontServer({ catalogApiPort, authApiPort, tls } = {}) {
   if (auth && !tls) throw new Error('Account preview requires TLS');
   const handle = (req, res) => {
     const path = req.url.split('?')[0];
-    const authMethod = auth && authRoutes.get(path);
-    if (authMethod) {
-      if (req.method !== authMethod) {
-        res.writeHead(405, { Allow: authMethod }).end();
+    const accountMethod = auth && authRoutes.get(path);
+    const previewMethods = accountMethod ? [accountMethod] : auth && companyRoutes.find(([pattern]) => pattern.test(path))?.[1];
+    if (previewMethods) {
+      if (!previewMethods.includes(req.method)) {
+        res.writeHead(405, { Allow: previewMethods.join(', ') }).end();
       } else {
         forwardPreview(req, res, auth, true);
       }

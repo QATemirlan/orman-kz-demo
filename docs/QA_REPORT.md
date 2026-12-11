@@ -152,6 +152,10 @@ CAT-002 добавляет Chromium-проверку с реальным Fastify
 
 12 декабря 2026 года после последовательного объединения PR №18–25 история `main` содержит каталог, защищённые загрузки, ручную модерацию, предложения, заявки, КП и тестовый API-каталог. Повторный CI на `main` в качестве базы успешно завершён для [№18](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48854888984), [№19](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48859845247), [№20](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48860017498), [№21](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48860206381), [№22](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48860416027), [№23](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48860843820), [№24](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48861080575), [№25](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48861386423).
 
+## WEB-004 · Компании в личном кабинете
+
+Chromium использует независимые desktop/mobile контексты с реальной регистрацией и PostgreSQL. Проверка проходит через создание разных компаний, приглашение поставщика, принятие на мобильном устройстве, отказ в действиях владельца и исчезновение компании сразу после отзыва. Фактический результат привязан к CI PR.
+
 ## REQ-003 · Видимость сметы заявки
 
 Сценарии REQ-003 проверяют гостевую карточку, закрытые строки для зарегистрированного постороннего и компании-черновика, просмотр сметы владельцем и проверенным поставщиком и отказ кэширования персонализированных ответов. Итог привязан к CI PR.
