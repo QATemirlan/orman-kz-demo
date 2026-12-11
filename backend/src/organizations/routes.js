@@ -1,7 +1,8 @@
-import { bodySchema, protectSessionRoutes, readSession } from '../auth/http.js';
+import { bodySchema, protectSessionRoutes, readSession, uuidField } from '../auth/http.js';
 import { createAuthStore } from '../auth/store.js';
 import { isValidBin } from './bin.js';
 import { companyView, createCompany, findCompanies, findCompany, updateCompany } from './store.js';
+import { registerCompanyReview } from '../moderation/routes.js';
 import { registerCompanyAccess } from './access-routes.js';
 
 const fields = {
@@ -10,7 +11,6 @@ const fields = {
   buyer: { type: 'boolean' },
   supplier: { type: 'boolean' },
 };
-export const uuidField = { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' };
 const companyParams = { type: 'object', required: ['companyId'], properties: { companyId: uuidField } };
 
 export async function organizationRoutes(app, { pool, origin, messageAdapter, rateLimitSecret }) {
@@ -74,5 +74,6 @@ export async function organizationRoutes(app, { pool, origin, messageAdapter, ra
     }
     return { company: companyView(result.company) };
   });
+  registerCompanyReview(app, { pool });
   registerCompanyAccess(app, { pool, messageAdapter, rateLimitSecret });
 }

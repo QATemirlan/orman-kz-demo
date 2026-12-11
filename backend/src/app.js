@@ -3,6 +3,7 @@ import { createPool } from './database.js';
 import { authRoutes } from './auth/routes.js';
 import { organizationRoutes } from './organizations/routes.js';
 import { catalogRoutes } from './catalog/routes.js';
+import { moderationRoutes } from './moderation/routes.js';
 import { mediaRoutes } from './media/routes.js';
 
 const readinessQuery = `
@@ -29,6 +30,7 @@ export function createApp({ databaseUrl, logger = false, auth, syntheticMedia = 
   if (auth) {
     app.register(authRoutes, { ...auth, pool, prefix: '/api/v1' });
     app.register(organizationRoutes, { ...auth, pool, prefix: '/api/v1' });
+    app.register(moderationRoutes, { ...auth, pool, prefix: '/api/v1' });
     if (syntheticMedia) app.register(mediaRoutes, { ...auth, pool, prefix: '/api/v1' });
   }
 

@@ -1,6 +1,5 @@
-import { bodySchema, protectSessionRoutes, readSession } from '../auth/http.js';
+import { bodySchema, protectSessionRoutes, readSession, uuidField } from '../auth/http.js';
 import { createAuthStore } from '../auth/store.js';
-import { uuidField } from '../organizations/routes.js';
 import { allowedTypes, completeMedia, maxBytes, readMedia, reserveMedia } from './store.js';
 
 const idSchema = { params: { type: 'object', required: ['id'], properties: { id: uuidField } } };
