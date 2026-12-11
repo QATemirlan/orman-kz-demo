@@ -49,11 +49,11 @@ test('starts with an empty database and exercises migrations, readiness and data
 
   await t.test('serializes concurrent migration runners and becomes ready', async () => {
     const results = await Promise.all([migrate(migratorUrl.href), migrate(migratorUrl.href)]);
-    assert.deepEqual(results.map(list => list.length).sort(), [0, 12]);
+    assert.deepEqual(results.map(list => list.length).sort(), [0, 13]);
     assert.equal((await migrate(migratorUrl.href)).length, 0);
 
     const applied = await migrator.query('SELECT name FROM dendro_migrations.migrations');
-    assert.equal(applied.rowCount, 12);
+    assert.equal(applied.rowCount, 13);
 
     const ready = await app.inject(readyPath);
     assert.equal(ready.statusCode, 200);

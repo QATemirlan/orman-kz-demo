@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import { createPool } from './database.js';
 import { authRoutes } from './auth/routes.js';
 import { organizationRoutes } from './organizations/routes.js';
+import { installChatSockets } from './chat/websocket.js';
 import { publicRequestRoutes } from './requests/routes.js';
 import { publicListingRoutes } from './listings/routes.js';
 import { catalogRoutes } from './catalog/routes.js';
@@ -17,7 +18,8 @@ const readinessQuery = `
     (SELECT id FROM dendro.public_plant_aliases LIMIT 1),
     (SELECT id FROM dendro.public_plant_variants LIMIT 1),
     (SELECT id FROM dendro.published_listings LIMIT 1),
-    (SELECT id FROM dendro.published_purchase_requests LIMIT 1)
+    (SELECT id FROM dendro.published_purchase_requests LIMIT 1),
+    (SELECT id FROM dendro.conversations LIMIT 1)
 `;
 
 export function createApp({ databaseUrl, logger = false, auth, syntheticMedia = false }) {
@@ -32,6 +34,7 @@ export function createApp({ databaseUrl, logger = false, auth, syntheticMedia = 
   pool.on('error', () => app.log.warn('Idle PostgreSQL connection failed'));
   app.addHook('onClose', () => pool.end());
   if (auth) {
+    installChatSockets(app, { ...auth, pool });
     app.register(authRoutes, { ...auth, pool, prefix: '/api/v1' });
     app.register(organizationRoutes, { ...auth, pool, prefix: '/api/v1' });
     app.register(moderationRoutes, { ...auth, pool, prefix: '/api/v1' });

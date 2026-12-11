@@ -6,7 +6,7 @@ const { startAccountPreview } = require('../support/account-preview.cjs');
 test.describe('buyer requests and supplier quotes in browser workspaces', () => {
   test.skip(!process.env.DENDRO_ACCOUNT_BROWSER_TEST, 'Requires isolated PostgreSQL CI');
 
-  test('creates a request on desktop and a private partial quote on mobile', async ({ browser }) => {
+  test('uses private quotes and persisted WebSocket chat across desktop and mobile', async ({ browser }) => {
     const pg = createRequire(require.resolve('../../backend/package.json'))('pg');
     const { readLocalDatabaseUrl } = await import('../../backend/src/config.js');
     const { createToken, tokenDigest } = await import('../../backend/src/auth/crypto.js');
@@ -103,6 +103,59 @@ test.describe('buyer requests and supplier quotes in browser workspaces', () => 
       await expect(entry.locator('[data-received-quotes]')).toContainText('351.00 ₸');
       expect((await supplierContext.request.get('/api/v1/companies/' + buyerId + '/requests/' + subject.id + '/quotes')).status()).toBe(404);
       expect((await guestContext.request.get('/api/v1/companies/' + supplierId + '/quotes')).status()).toBe(401);
+
+      await entry.getByRole('button', { name: 'Обсудить КП' }).click();
+      await supplier.locator('[data-supplier-quotes]').getByRole('button', { name: 'Обсудить КП' }).click();
+      const buyerChat = buyer.getByRole('dialog', { name: 'Переписка по КП' });
+      const supplierChat = supplier.getByRole('dialog', { name: 'Переписка по КП' });
+      await expect(buyerChat.getByRole('status')).toHaveText('На связи');
+      await expect(supplierChat.getByRole('status')).toHaveText('На связи');
+      await buyerChat.getByLabel('Сообщение', { exact: true }).fill('Уточните условия тестовой доставки');
+      await buyerChat.getByRole('button', { name: 'Отправить сообщение' }).click();
+      await expect(supplierChat.getByRole('log')).toContainText('Уточните условия тестовой доставки');
+      await supplier.reload();
+      await supplier.locator('[data-supplier-quotes]').getByRole('button', { name: 'Обсудить КП' }).click();
+      await expect(supplierChat.getByRole('log')).toContainText('Уточните условия тестовой доставки');
+      await supplierChat.getByLabel('Сообщение', { exact: true }).fill('Подтверждаем дату в тестовой переписке');
+      await supplierChat.getByRole('button', { name: 'Отправить сообщение' }).click();
+      await expect(buyerChat.getByRole('log')).toContainText('Подтверждаем дату в тестовой переписке');
+
+      const dialogs = await (await buyerContext.request.get('/api/v1/companies/' + buyerId + '/conversations')).json();
+      const id = dialogs.items.find(thread => thread.requestId === subject.id).id;
+      const sequences = await buyer.evaluate(({ id, company }) => new Promise((resolve, reject) => {
+        const address = new URL('/api/v1/conversations/' + id + '/socket?companyId=' + company, location.origin);
+        address.protocol = 'wss:';
+        const connection = new WebSocket(address);
+        const input = JSON.stringify({ type: 'send', clientId: crypto.randomUUID(), text: 'Один ответ после повтора' });
+        const received = [];
+        connection.onopen = () => connection.send(input);
+        connection.onerror = () => reject(new Error('WebSocket did not connect'));
+        connection.onmessage = event => {
+          const payload = JSON.parse(event.data);
+          if (payload.type === 'message') return;
+          if (payload.type !== 'ack') {
+            connection.close();
+            reject(new Error('Expected confirmation, received ' + (payload.error ?? payload.type)));
+            return;
+          }
+          received.push(payload.message.sequence);
+          if (received.length === 1) connection.send(input);
+          else { connection.close(); resolve(received); }
+        };
+      }), { id, company: buyerId });
+      expect(sequences[0]).toBe(sequences[1]);
+      const history = await (await buyerContext.request.get('/api/v1/conversations/' + id + '/messages?companyId=' + buyerId)).json();
+      expect(history.items.filter(item => item.text === 'Один ответ после повтора')).toHaveLength(1);
+      expect((await guestContext.request.get('/api/v1/conversations/' + id + '/messages?companyId=' + buyerId)).status()).toBe(401);
+      expect((await supplierContext.request.get('/api/v1/conversations/' + id + '/messages?companyId=' + buyerId)).status()).toBe(404);
+      const logout = await supplierContext.request.post('/api/v1/auth/logout-all', {
+        headers: { Origin: preview.origin }, data: {},
+      });
+      expect(logout.status()).toBe(204);
+      await buyerChat.getByLabel('Сообщение', { exact: true }).fill('Дополнение после выхода поставщика');
+      await buyerChat.getByRole('button', { name: 'Отправить сообщение' }).click();
+      await expect(supplierChat.getByRole('status')).toHaveText('Доступ к переписке отозван.');
+      await expect(supplierChat.getByRole('log')).not.toContainText('Дополнение после выхода поставщика');
     } finally {
       await Promise.all([buyerContext.close(), supplierContext.close(), guestContext.close()]);
       await preview.close();
