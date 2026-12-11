@@ -726,6 +726,17 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.op)r
   if(op==='rides')data.kind=v.kind;if(op==='message'){data.lot=v.id;data.seller=v.seller;if(data.photo.size>1300000)throw new Error('Фото должно быть меньше 1,3 МБ');data.photo=data.photo.size?await fileURL(data.photo):''}await api(op,data);db=await api('state');render();if(view!==v||!modal.open)return;if(op==='message'){f.reset();paintThread()}else if(op==='offers'){offerTab='quotes';details(v.id);notify('Предложение сохранено')}else{if(op==='lots'){query=city=group='';sort='new'}else route='';go(op==='rides'?'rides':'feed');notify('Объявление опубликовано')}}catch(e){fail(e)}finally{send.disabled=false}});
 let polling=false;
 async function poll(){if(!db||polling||document.hidden)return;polling=true;const mark=epoch,currentToken=token;try{const state=await api('state');if(mark!==epoch||currentToken!==token)return;db=state;chrome();if(view?.type==='chat'&&modal.open){paintThread();const c=db.chats.find(c=>c.lot===view.id&&c.seller===view.seller);if(c&&unread(c)){await api('read',{lot:view.id,seller:view.seller});for(const m of c.messages)if(m.from!==db.me)m.read=true;chrome()}}else if(page==='notifications')notifications();else if(page==='inbox'&&!globalThis.pagesAccount)inbox();else if(page==='feed'&&!modal.open)results()}catch{/* Следующая синхронизация повторит запрос. */}finally{polling=false}}
+if(new URLSearchParams(location.search).get('account') === 'api'){
+  try {
+    const {renderAccount} = await import(new URL('account-api.js',dendroAssets));
+    const lang = new URLSearchParams(location.search).get('lang') === 'kk' ? 'kk' : 'ru';
+    globalThis.pagesAccount = () => renderAccount(main,heading,lang);
+  } catch {
+    globalThis.pagesAccount = () => {
+      main.innerHTML = heading('Личный кабинет','Аккаунт временно недоступен. Попробуйте позже.');
+    };
+  }
+}
 if(catalogPreviewRequested){
   try {
     const {loadCatalogPreview} = await import(new URL('catalog-api.js',dendroAssets));
