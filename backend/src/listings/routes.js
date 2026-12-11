@@ -45,6 +45,31 @@ export async function publicListingRoutes(app, { pool }) {
     const items = rows.slice(0, 25);
     return { items, nextCursor: rows.length > 25 ? items.at(-1).id : null };
   }
+  app.get('/market/catalog', {
+    schema: { querystring: { type: 'object', properties: { cursor: uuidField }, additionalProperties: false } },
+  }, async request => {
+    const { rows } = await pool.query(`
+      SELECT l.id, l.company_id AS "companyId", c.legal_name AS "companyName",
+        p.name_ru AS "plantName", p.name_kk AS "plantNameKk", p.botanical_name AS "botanicalName",
+        category.code AS "categoryCode", category.name_ru AS "categoryName",
+        region.code AS "regionCode", region.name_ru AS "regionName", u.name_ru AS "unitName",
+        v.cultivar, v.min_height_cm::float8 AS "minHeightCm", v.max_height_cm::float8 AS "maxHeightCm",
+        v.root_type AS "rootType", l.quantity::text, l.price_kzt::text AS "priceKzt", content.created_at AS "addedAt",
+        ARRAY(SELECT a.name FROM dendro.public_plant_aliases a WHERE a.plant_id = p.id ORDER BY a.id) AS aliases
+      FROM dendro.published_listings l
+      JOIN dendro.companies c ON c.id = l.company_id
+      JOIN dendro.public_plants p ON p.id = l.plant_id
+      JOIN dendro.public_plant_variants v ON v.id = l.variant_id
+      JOIN dendro.listing_versions content ON content.listing_id = l.id AND content.version = l.version
+      JOIN dendro.plant_categories category ON category.code = p.category_code
+      JOIN dendro.regions region ON region.code = l.region_code
+      JOIN dendro.units u ON u.code = l.unit_code
+      WHERE ($1::uuid IS NULL OR l.id > $1)
+      ORDER BY l.id LIMIT 26
+    `, [request.query.cursor]);
+    const items = rows.slice(0, 25);
+    return { items, nextCursor: rows.length > 25 ? items.at(-1).id : null };
+  });
   app.get('/listings', { schema: { querystring: { type: 'object',
     properties: { cursor: uuidField, plantId: uuidField, regionCode: code }, additionalProperties: false } } }, list);
   app.get('/listings/:id', { schema: itemParams }, async (request, reply) => {
