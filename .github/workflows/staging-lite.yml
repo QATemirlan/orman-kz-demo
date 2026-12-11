@@ -1,0 +1,122 @@
+name: VPS light staging
+
+on:
+  pull_request:
+    branches: [main, 'feat/**']
+    paths:
+      - staging/**
+      - tests/specs/trading-api.spec.cjs
+      - tests/specs/staging-lite.spec.cjs
+      - .github/workflows/staging-lite.yml
+      - backend/**
+      - assets/dendro/**
+      - demo/index.html
+      - index.html
+      - server.js
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bounded-staging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DENDRO_LITE_ROOT: /tmp/dendro-lite-${{ github.run_id }}
+      DENDRO_LITE_ORIGIN: https://127.0.0.1:4443
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Choose one CPU for both stage services
+        run: |
+          affinity=$(awk '/^Cpus_allowed_list:/ { print $2 }' /proc/self/status)
+          printf 'DENDRO_LITE_CPUSET=%s\n' "${affinity%%[-,]*}" >> "$GITHUB_ENV"
+      - name: Build the release bundle
+        run: bash staging/vps/build-bundle.sh "$RUNNER_TEMP/bundle"
+      - name: Verify preflight and activate synthetic staging
+        run: |
+          sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh preflight
+          test ! -e "$DENDRO_LITE_ROOT"
+          sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh deploy "$RUNNER_TEMP/bundle"
+          sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh monitor
+      - run: npm --prefix backend ci
+      - run: npm --prefix tests ci
+      - run: npm --prefix tests exec -- playwright install --with-deps chromium
+      - name: Verify HTTPS, concurrent login and desktop/mobile trading
+        run: |
+          sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh moderator
+          sudo --preserve-env=GITHUB_ACTIONS,DENDRO_LITE_ROOT "$(command -v node)" staging/vps/ci-tunnel.mjs &
+          relay=$!
+          trap 'sudo kill "$relay" 2>/dev/null || true' EXIT
+          sudo install -m 644 "$DENDRO_LITE_ROOT/secrets/tls-cert.pem" "$RUNNER_TEMP/stage-cert.pem"
+          curl --retry 8 --retry-connrefused --silent --show-error --fail --cacert "$RUNNER_TEMP/stage-cert.pem" "$DENDRO_LITE_ORIGIN/" >/dev/null
+          npm --prefix tests test -- staging-lite.spec.cjs trading-api.spec.cjs
+          bash staging/vps/check-limits.sh
+      - name: Verify backup, rejected release, restore and rollback
+        run: |
+          manage=(sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh)
+          bundle="$RUNNER_TEMP/bundle"
+          original=$(sudo readlink "$DENDRO_LITE_ROOT/live")
+          check_publication() {
+            sudo curl --silent --show-error --fail --max-time 10 \
+              --unix-socket "$DENDRO_LITE_ROOT/live/runtime/stage.sock" \
+              --cacert "$DENDRO_LITE_ROOT/secrets/tls-cert.pem" "$DENDRO_LITE_ORIGIN/api/v1/market/catalog" |
+              python3 -c 'import json,sys; assert any(float(item["priceKzt"]) == 6123.40 for item in json.load(sys.stdin)["items"])'
+          }
+          check_publication
+          snapshot=$("${manage[@]}" backup)
+          sudo test -s "$snapshot"
+          sudo test "$(sudo stat -c %a "$snapshot")" = 600
+          failure="$RUNNER_TEMP/rejected"
+          cp -a "$bundle" "$failure"
+          sed -i 's|entrypoint: \[node, staging/vps/setup.mjs\]|entrypoint: ["/bin/false"]|' "$failure/compose.yaml"
+          grep -Fq 'entrypoint: ["/bin/false"]' "$failure/compose.yaml"
+          (cd "$failure"; sha256sum compose.yaml images.tar.gz init.sql release.env revision > SHA256SUMS)
+          if "${manage[@]}" deploy "$failure"; then
+            echo 'The deliberately invalid release was unexpectedly activated' >&2
+            exit 1
+          fi
+          test "$(sudo readlink "$DENDRO_LITE_ROOT/live")" = "$original"
+          check_publication
+          "${manage[@]}" deploy "$bundle"
+          test "$(sudo readlink "$DENDRO_LITE_ROOT/live")" != "$original"
+          check_publication
+          "${manage[@]}" rollback
+          test "$(sudo readlink "$DENDRO_LITE_ROOT/live")" = "$original"
+          check_publication
+          "${manage[@]}" restore "$bundle" "$snapshot"
+          test "$(sudo readlink "$DENDRO_LITE_ROOT/live")" != "$original"
+          check_publication
+          "${manage[@]}" monitor
+      - name: Stop staging while another Docker service remains available
+        run: |
+          revision=$(cat "$RUNNER_TEMP/bundle/revision")
+          docker run --rm -d --name dendro-lite-ci-demo --memory 192m -p 127.0.0.1:4490:3000 \
+            "dendro-stage-lite-web:$revision" node server.js
+          verify_demo() {
+            curl --retry 8 --retry-connrefused --silent --show-error --fail http://127.0.0.1:4490/ >/dev/null
+          }
+          verify_demo
+          sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh stop
+          test -z "$(docker ps -q --filter label=com.docker.compose.project=dendro-stage-lite)"
+          verify_demo
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dendro-stage-lite-linux-amd64
+          path: ${{ runner.temp }}/bundle/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+      - name: Print bounded staging diagnostics on failure
+        if: failure()
+        run: |
+          for id in $(docker ps -aq --filter label=com.docker.compose.project=dendro-stage-lite); do
+            docker inspect --format '{{.Name}} {{.State.Status}} OOM={{.State.OOMKilled}} {{json .State.Health}}' "$id"
+            docker logs --tail 35 "$id"
+          done
