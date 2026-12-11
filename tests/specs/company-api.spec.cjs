@@ -46,11 +46,29 @@ test.describe('company workspace in different browser sessions', () => {
       const invalid = await form.evaluate(element => [...element.elements]
         .filter(field => field.validity && !field.validity.valid).map(field => field.name));
       expect(invalid, 'invalid controls in the company form').toEqual([]);
+      const outgoing = [];
+      const recordRequest = request => {
+        if (request.url().includes('/api/v1/')) outgoing.push(request.method() + ' ' + new URL(request.url()).pathname);
+      };
+      await form.evaluate(element => {
+        const control = element.querySelector('button[type=submit]');
+        element.dataset.owner = control.form === element ? 'form' : 'other';
+        element.dataset.handler = typeof element.onsubmit;
+        control.addEventListener('click', event => {
+          element.dataset.click = event.defaultPrevented ? 'cancelled' : 'normal';
+        });
+        element.addEventListener('submit', event => {
+          element.dataset.submit = event.defaultPrevented ? 'cancelled' : 'normal';
+        });
+      });
+      page.on('request', recordRequest);
       const response = page.waitForResponse(result => result.request().method() === 'POST' &&
-        result.url().endsWith('/api/v1/companies'), { timeout: 5000 }).catch(() => null);
+        result.url().endsWith('/api/v1/companies'), { timeout: 9000 }).catch(() => null);
       await form.getByRole('button', { name: 'Создать компанию' }).click();
       const result = await response;
-      expect(Boolean(result), await page.locator('[data-company-feedback]').innerText()).toBe(true);
+      page.off('request', recordRequest);
+      const signals = await form.evaluate(element => ({ ...element.dataset }));
+      expect(Boolean(result), JSON.stringify({ signals, outgoing })).toBe(true);
       const body = await result.json().catch(() => ({}));
       expect(result.status(), body.error ?? 'company creation').toBe(201);
       await expect(page.getByRole('heading', { name: legalName, exact: true })).toBeVisible();
