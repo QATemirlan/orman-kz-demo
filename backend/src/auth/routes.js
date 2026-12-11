@@ -1,55 +1,24 @@
 import { createHmac } from 'node:crypto';
 import { createToken, hashPassword, tokenDigest, tokenPattern, verifyPassword } from './crypto.js';
 import { createAuthStore } from './store.js';
+import { bodySchema, emailContact, protectSessionRoutes, readSession, writeCookie } from './http.js';
 import { clientIp, createScryptLimiter } from './request-security.js';
 
-const cookieName = '__Host-dendro-session';
-const cookieOptions = 'Path=/; Secure; HttpOnly; SameSite=Strict';
 const challengeLifetime = 30 * 60;
+const recoveryLifetime = 15 * 60;
 const sessionLifetime = 8 * 60 * 60;
 const rateWindow = 15 * 60;
 const accepted = { status: 'accepted' };
 const invalidCredentials = { error: 'invalid_credentials' };
-const validToken = new RegExp(tokenPattern);
 const emailField = { type: 'string', minLength: 3, maxLength: 254 };
 const passwordField = { type: 'string', minLength: 1, maxLength: 128 };
-
-function bodySchema(properties) {
-  return { body: { type: 'object', required: Object.keys(properties), properties, additionalProperties: false } };
-}
-
-function emailContact(value) {
-  const address = value.trim().toLowerCase();
-  const [local, domain, extra] = address.split('@');
-  const atom = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+$/;
-  const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-  if (extra !== undefined || !local || local.length > 64 || !local.split('.').every(part => atom.test(part)) ||
-      !domain?.includes('.') || !domain.split('.').every(part => label.test(part))) return null;
-  return { kind: 'email', address };
-}
-
-function readSession(cookie = '') {
-  const values = cookie.split(';').map(value => value.trim()).filter(value => value.startsWith(`${cookieName}=`));
-  if (values.length !== 1) return null;
-  const token = values[0].slice(cookieName.length + 1);
-  return validToken.test(token) ? tokenDigest(token) : null;
-}
-
-function writeCookie(reply, token, seconds) {
-  reply.header('Set-Cookie', `${cookieName}=${token}; ${cookieOptions}; Max-Age=${seconds}`);
-}
 
 export async function authRoutes(app, { pool, origin, messageAdapter, rateLimitSecret, trustLoopbackProxy = false }) {
   const auth = createAuthStore(pool);
   const runScrypt = createScryptLimiter();
   const rateKey = (...parts) => createHmac('sha256', rateLimitSecret).update(JSON.stringify(parts)).digest();
 
-  app.addHook('onRequest', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.origin !== origin) {
-      return reply.code(403).send({ error: 'invalid_origin' });
-    }
-  });
+  protectSessionRoutes(app, origin);
 
   app.setErrorHandler((error, request, reply) => {
     if (error.statusCode >= 400 && error.statusCode < 500) {
@@ -119,12 +88,12 @@ export async function authRoutes(app, { pool, origin, messageAdapter, rateLimitS
     const account = await auth.findCredentials(contact);
     const valid = await runScrypt(() => verifyPassword(request.body.password, account?.password_hash));
     if (valid === undefined) return busy(reply);
-    if (!valid || !account) {
+    if (!valid || !account || account.mfa_required) {
       return reply.code(401).send(invalidCredentials);
     }
 
     const token = createToken();
-    if (!await auth.createSession(account.id, tokenDigest(token), sessionLifetime, readSession(request.headers.cookie))) {
+    if (!await auth.createSession(account.id, account.password_hash, tokenDigest(token), sessionLifetime, readSession(request.headers.cookie))) {
       return reply.code(401).send(invalidCredentials);
     }
     writeCookie(reply, token, sessionLifetime);
@@ -134,6 +103,52 @@ export async function authRoutes(app, { pool, origin, messageAdapter, rateLimitS
   app.post('/auth/logout', async (request, reply) => {
     const digest = readSession(request.headers.cookie);
     if (digest) await auth.revokeSession(digest);
+    writeCookie(reply, '', 0);
+    return reply.code(204).send();
+  });
+
+  app.post('/auth/logout-all', async (request, reply) => {
+    const digest = readSession(request.headers.cookie);
+    const account = digest && await auth.findSession(digest);
+    if (!account || !await auth.revokeAllSessions(account.id, digest)) {
+      return reply.code(401).send({ error: 'unauthenticated' });
+    }
+    writeCookie(reply, '', 0);
+    return reply.code(204).send();
+  });
+
+  app.post('/auth/recover', { schema: bodySchema({ email: emailField }) }, async (request, reply) => {
+    const contact = emailContact(request.body.email);
+    if (!contact || !messageAdapter.acceptsEmail(contact.address)) return reply.code(400).send({ error: 'invalid_email' });
+    if (!await allowed(reply, request, 'recover', 12, contact, 3)) return reply;
+
+    const token = createToken();
+    if (await auth.issuePasswordReset(contact, tokenDigest(token), recoveryLifetime)) {
+      try {
+        await messageAdapter.sendPasswordReset({ contact, token, purpose: 'reset_password' });
+      } catch {
+        request.log.error('Password reset message adapter failed');
+      }
+    }
+    return reply.code(202).send(accepted);
+  });
+
+  app.post('/auth/reset', {
+    schema: bodySchema({ token: { type: 'string', pattern: tokenPattern }, password: passwordField }),
+  }, async (request, reply) => {
+    const { token, password } = request.body;
+    const length = [...password.normalize('NFC')].length;
+    if (length < 15 || length > 128) return reply.code(400).send({ error: 'invalid_password' });
+    if (!await allowed(reply, request, 'reset', 20)) return reply;
+
+    const digest = tokenDigest(token);
+    const challenge = await auth.findPasswordReset(digest);
+    if (!challenge) return reply.code(400).send({ error: 'invalid_verification' });
+    const passwordHash = await runScrypt(() => hashPassword(password));
+    if (passwordHash === undefined) return busy(reply);
+    if (!await auth.completePasswordReset(challenge.user_id, digest, passwordHash)) {
+      return reply.code(400).send({ error: 'invalid_verification' });
+    }
     writeCookie(reply, '', 0);
     return reply.code(204).send();
   });
