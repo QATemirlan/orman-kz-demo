@@ -26,3 +26,9 @@
 - PLAN-001 выполнен в отдельной ветке и вынесен на проверку владельца. Аудит и сквозной план связаны с [реестром функций](FEATURES.md), [BACKLOG.md](BACKLOG.md), [отчётом QA](QA_REPORT.md) и [чеклистом запуска](LAUNCH_CHECKLIST.md).
 - Для этапа 0 автодеплой и HTTP по IP проходят, публичный домен `dendro.kz.ci` работает через GitHub Pages с HTTPS. Прямой HTTPS на VPS потребуется при согласованном переносе домена. [Внешняя проверка](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48841432645)
 - До реализации этапа 1 требуется согласовать объём первого релиза, модель прав и размещение рабочих данных. Параллельно можно закрепить проверки текущей витрины в CI. Подключение Telegram следует после ручной модерации, WhatsApp — после Telegram.
+
+## QA-001 · Проверки включены в main
+
+11 декабря 2026 года постоянный HTTP и Chromium smoke прошёл в PR. После рассмотрения плана и PR с тестами эти проверки войдут в обычный цикл ревью. Следующий этап — согласование продукта и ограниченный первый PR backend/миграций. [PR №11](https://github.com/QATemirlan/orman-kz-demo/pull/11) · [GitHub Actions](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48842451242)
+
+PR №11 объединён после PR №10. Регрессионные тесты и автоматический деплой на merge-коммите прошли. Следующая задача — DATA-001 после утверждения A-01–A-04 в [PR №12](https://github.com/QATemirlan/orman-kz-demo/pull/12). [Регрессия](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48844485279) · [Деплой](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48844485030)
