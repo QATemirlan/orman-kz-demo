@@ -1,4 +1,5 @@
 const empty = { nurseries: [], people: {} };
+const quantityFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
 const rootLabels = { bare_root: 'открытые корни', root_ball: 'корневой ком', container: 'контейнер' };
 
 function groupEntries(entries) {
@@ -20,6 +21,7 @@ function groupEntries(entries) {
       categoryKey: entry.categoryCode.toLowerCase().replace(/^demo-/, ''),
       price: Number(entry.priceKzt),
       qty: Number(entry.quantity),
+      quantityLabel: quantityFormat.format(entry.quantity),
       unit: entry.unitName,
       addedAt: Date.parse(entry.addedAt),
       searchable: [entry.botanicalName, entry.plantNameKk, ...entry.aliases].filter(Boolean).join(' '),

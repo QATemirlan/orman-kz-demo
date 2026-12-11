@@ -29,3 +29,15 @@ test('shows the unavailable state for a failed preview request without demo inve
   await expect(page.getByText('Каталог временно недоступен. Обновите страницу.')).toBeVisible();
   await expect(page.locator('.market-product')).toHaveCount(0);
 });
+
+test('displays fractional stock without rounding it to browser number precision', async ({ page }) => {
+  await page.route('**/api/v1/market/catalog', route => route.fulfill({ json: { nextCursor: null, items: [{
+    id: '00000000-0000-4000-8000-000000000112', companyId: '00000000-0000-4000-8000-000000000111',
+    companyName: 'Синтетический поставщик API', plantName: 'Тестовое растение', categoryCode: 'DEMO-PLANTS',
+    categoryName: 'Тестовые растения', regionCode: 'DEMO-ALA', regionName: 'Тестовый Алматы',
+    unitName: 'м', minHeightCm: null, maxHeightCm: null, priceKzt: '1350.50',
+    quantity: '999999999999.123456', aliases: [],
+  }] } }));
+  await page.goto('/?catalog=api#catalog');
+  await expect(page.locator('.market-product-stock')).toContainText(/999\s999\s999\s999,123456 м/);
+});

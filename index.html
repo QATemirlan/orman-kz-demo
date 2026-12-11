@@ -437,7 +437,7 @@ function homeProduct({plant,nursery}) {
       <h3>${detail}</h3><p class="market-product-spec">${esc(plant.spec)}</p>
       <p class="market-product-price">${money(plant.price)} <small>/ ${esc(plant.unit || 'шт.')}</small></p>
       <p class="market-product-location">${marketIcon('pin')}${esc(nursery.city)}</p>
-      <p class="market-product-stock">${marketIcon('check-circle')}В наличии ${plant.qty} ${esc(plant.unit || 'шт.')}</p>
+      <p class="market-product-stock">${marketIcon('check-circle')}В наличии ${esc(plant.quantityLabel ?? plant.qty)} ${esc(plant.unit || 'шт.')}</p>
       ${btn('newlot','Запросить поставку',plant.name,'d-btn d-btn--secondary market-request-product')}
     </div>
   </article>`;
@@ -673,7 +673,7 @@ function plantCard(s,n,withLink=true,withBookmark=false){
   const photo = plantPhoto(s);
   return `<article class="panel stock-row${photo?' stock-row--photo':''}">
     ${photo || `<span class="plant">${icon(s.group==='Хвойные'?'tree':'leaf')}</span>`}
-    <h3>${esc(s.name)}</h3><p class="hint">${s.spec ? esc(s.spec)+' · ' : ''}${s.qty} ${esc(s.unit || 'шт.')}</p>
+    <h3>${esc(s.name)}</h3><p class="hint">${s.spec ? esc(s.spec)+' · ' : ''}${esc(s.quantityLabel ?? s.qty)} ${esc(s.unit || 'шт.')}</p>
     <strong class="price">${money(s.price)} <span>/ ${esc(s.unit || 'шт.')}</span></strong>
     <p class="stock-supplier">${withLink?link('nursery/'+n.id,esc(db.people[n.id])):''}</p>
     ${btn('newlot','Запросить поставку',s.name)}
