@@ -41,6 +41,7 @@ export function up(pgm) {
     REVOKE EXECUTE ON FUNCTION dendro.review_telegram_import(uuid, bytea, text) FROM PUBLIC;
     GRANT EXECUTE ON FUNCTION dendro.review_telegram_import(uuid, bytea, text) TO dendro_app;
     GRANT SELECT ON dendro.telegram_review_queue TO dendro_app;
+    GRANT SELECT (update_id) ON dendro.telegram_imports TO dendro_app;
     GRANT INSERT (update_id, channel_id, message_id, source_at, edited, body) ON dendro.telegram_imports TO dendro_app;
   `);
 }

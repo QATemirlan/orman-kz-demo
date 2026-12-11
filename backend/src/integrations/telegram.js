@@ -51,8 +51,8 @@ export async function telegramWebhook(app, { pool, secret, allowedChannels }) {
         VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (update_id) DO NOTHING
       `, update);
       return reply.code(204).send();
-    } catch {
-      request.log.error('Could not record Telegram update');
+    } catch (error) {
+      request.log.error({ code: error.code }, 'Could not record Telegram update');
       return reply.code(503).send({ error: 'unavailable' });
     }
   });
