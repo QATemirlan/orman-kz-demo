@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { createToken, tokenDigest } from '../src/auth/crypto.js';
+import { readSession } from '../src/auth/http.js';
 import { organizationHarness } from './organization-harness.js';
 
 export async function requestScenarios(t, databaseUrl, migrator, reader) {
-  const { request, login } = organizationHarness(t, databaseUrl, '198.51.100.75');
+  const { request, login, adapter } = organizationHarness(t, databaseUrl, '198.51.100.75');
   const owner = await login('request-owner@dendro.test');
   const outsider = await login('request-outsider@dendro.test');
+  const employeeEmail = 'request-provider-employee@dendro.test';
+  const employee = await login(employeeEmail);
   const moderator = await login('request-moderator@dendro.test');
   const created = await request('POST', '/companies', { ...owner, payload: {
     bin: '991240000063', legalName: 'Тестовый покупатель', regionCode: 'DEMO-ALA', buyer: true, supplier: true,
@@ -58,14 +61,75 @@ export async function requestScenarios(t, databaseUrl, migrator, reader) {
     assert.equal((await request('GET', '/admin/request-reviews', admin)).json().items[0].items.length, 2);
     assert.equal((await post(decision, admin, review)).statusCode, 200);
     assert.equal((await post(decision, admin, review)).statusCode, 409);
-    const published = (await request('GET', path)).json().request;
+    const published = (await request('GET', path, owner)).json().request;
     assert.equal(published.items.length, 2);
     assert.equal(published.items[1].quantity, '2.500000');
     assert.equal((await request('GET', '/requests?regionCode=DEMO-ALA')).json().items[0].id, id);
+    const anonymous = (await request('GET', path)).json().request;
+    assert.deepEqual(Object.keys(anonymous).sort(), ['categoryCodes', 'id', 'regionCode', 'requiredBy', 'title']);
+    assert.deepEqual(anonymous.categoryCodes, ['DEMO-CONIFERS']);
+    assert.deepEqual((await request('GET', path, outsider)).json().request, anonymous);
+    assert.deepEqual((await request('GET', '/requests?regionCode=DEMO-ALA')).json().items[0], anonymous);
+    const provider = await post('/companies', outsider, {
+      bin: '991240000172', legalName: 'Тестовый поставщик сметы', regionCode: 'DEMO-ALA', buyer: false, supplier: true,
+    });
+    assert.equal(provider.statusCode, 201);
+    assert.deepEqual((await request('GET', path, outsider)).json().request, anonymous);
+    await migrator.query("UPDATE dendro.companies SET status = 'verified' WHERE id = $1", [provider.json().company.id]);
+    assert.deepEqual((await request('GET', path, outsider)).json().request.items, published.items);
+    const signedIn = await request('GET', '/requests?regionCode=DEMO-ALA', outsider);
+    assert.equal(signedIn.json().items[0].version, 1);
+    assert.equal(signedIn.headers['cache-control'], 'no-store');
+
+    const providerId = provider.json().company.id;
+    const membersPath = '/companies/' + providerId + '/members/' + employee.id;
+    const invite = await post('/companies/' + providerId + '/invitations', outsider, { email: employeeEmail, role: 'supplier' });
+    assert.equal(invite.statusCode, 201);
+    const invitation = adapter.takeMessages()[0];
+    assert.equal((await post('/company-invitations/accept', employee, { token: invitation.token })).statusCode, 200);
+    const scope = async actor => (await request('GET', path, actor)).json().request;
+    assert.deepEqual((await scope(employee)).items, published.items);
+    assert.equal((await request('GET', collection, employee)).statusCode, 404);
+    assert.equal((await request('GET', collection + '/' + id + '/quotes', employee)).statusCode, 404);
+    assert.equal((await request('GET', '/admin/request-reviews', employee)).statusCode, 403);
+    assert.equal((await request('GET', collection, {})).statusCode, 401);
+    assert.equal((await request('GET', '/admin/request-reviews', {})).statusCode, 403);
+
+    assert.equal((await request('PATCH', membersPath, { ...outsider, payload: { role: 'buyer' } })).statusCode, 200);
+    assert.deepEqual(await scope(employee), anonymous);
+    assert.equal((await request('PATCH', membersPath, { ...outsider, payload: { role: 'supplier' } })).statusCode, 200);
+    assert.deepEqual((await scope(employee)).items, published.items);
+
+    await migrator.query("UPDATE dendro.companies SET status = 'suspended' WHERE id = $1", [providerId]);
+    assert.deepEqual(await scope(employee), anonymous);
+    assert.equal((await request('GET', '/companies/' + providerId + '/quotes', employee)).statusCode, 404);
+    await migrator.query("UPDATE dendro.companies SET status = 'verified' WHERE id = $1", [providerId]);
+
+    await migrator.query("UPDATE dendro.companies SET status = 'suspended' WHERE id = $1", [company.id]);
+    assert.equal((await request('GET', path, owner)).statusCode, 404);
+    assert.equal((await request('GET', collection, owner)).statusCode, 404);
+    assert.equal((await request('GET', collection + '/' + id + '/quotes', owner)).statusCode, 404);
+    await migrator.query("UPDATE dendro.companies SET status = 'verified' WHERE id = $1", [company.id]);
+
+    await migrator.query(`
+      UPDATE dendro.auth_sessions SET created_at = now() - interval '2 days', expires_at = now() - interval '1 day'
+      WHERE token_hash = $1
+    `, [readSession(employee.cookie)]);
+    assert.deepEqual(await scope(employee), anonymous);
+    assert.equal((await request('GET', collection, employee)).statusCode, 401);
+    const renewed = await request('POST', '/auth/login', {
+      payload: { email: employeeEmail, password: 'synthetic organization password' },
+    });
+    assert.equal(renewed.statusCode, 200);
+    const newSession = { cookie: renewed.headers['set-cookie'].split(';')[0] };
+    assert.deepEqual((await scope(newSession)).items, published.items);
+    assert.equal((await request('DELETE', membersPath, outsider)).statusCode, 204);
+    assert.deepEqual(await scope(newSession), anonymous);
+    assert.deepEqual((await request('GET', '/requests', newSession)).json().items[0], anonymous);
     const edit = { ...owner, payload: { ...draft, version: 1, title: 'Новая версия' } };
     assert.equal((await request('PATCH', path, edit)).json().version, 2);
     assert.equal((await request('PATCH', path, edit)).statusCode, 409);
-    assert.equal((await request('GET', path)).json().request.version, 1);
+    assert.equal((await request('GET', path, owner)).json().request.version, 1);
     assert.equal((await post(path + '/close', outsider, { version: 2 })).statusCode, 404);
     assert.equal((await post(path + '/close', owner, { version: 2 })).statusCode, 200);
     assert.equal((await request('GET', path)).statusCode, 404);

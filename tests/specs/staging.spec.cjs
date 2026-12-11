@@ -33,3 +33,19 @@ test('isolated staging serves a genuine catalog and confirms a synthetic browser
     await Promise.all([desktop.close(), mobile.close()]);
   }
 });
+
+test('opens the staging moderator workspace from the short-lived operator fixture', async ({ browser }) => {
+  const origin = process.env.DENDRO_STAGING_ORIGIN;
+  test.skip(!origin, 'Runs only against the isolated staging stack');
+  const state = join(process.env.DENDRO_STAGE_STATE, 'qa-admin-state.json');
+  const audience = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true, storageState: state });
+  try {
+    const page = await audience.newPage();
+    await page.goto('/?account=api#profile');
+    await expect(page.getByRole('heading', { name: 'Ручная модерация' })).toBeVisible();
+    await expect(page.locator('[data-moderation]')).toBeVisible();
+    expect((await audience.request.get('/api/v1/admin/company-reviews')).status()).toBe(200);
+  } finally {
+    await audience.close();
+  }
+});

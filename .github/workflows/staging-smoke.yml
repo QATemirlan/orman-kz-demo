@@ -47,6 +47,7 @@ jobs:
             sleep 2
           done
           curl --silent --show-error --fail --cacert "$DENDRO_STAGE_STATE/cert.pem" "$DENDRO_STAGING_ORIGIN/" >/dev/null
+          node staging/qa-admin.mjs
           npm --prefix tests test -- staging.spec.cjs
       - name: Verify backup recovery into a second synthetic database
         run: |
