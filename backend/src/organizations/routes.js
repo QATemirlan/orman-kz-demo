@@ -2,6 +2,7 @@ import { bodySchema, protectSessionRoutes, readSession, uuidField } from '../aut
 import { createAuthStore } from '../auth/store.js';
 import { isValidBin } from './bin.js';
 import { companyView, createCompany, findCompanies, findCompany, updateCompany } from './store.js';
+import { registerBuyerRequests } from '../requests/routes.js';
 import { registerSupplierListings } from '../listings/routes.js';
 import { registerCompanyReview } from '../moderation/routes.js';
 import { registerCompanyAccess } from './access-routes.js';
@@ -75,6 +76,7 @@ export async function organizationRoutes(app, { pool, origin, messageAdapter, ra
     }
     return { company: companyView(result.company) };
   });
+  registerBuyerRequests(app, { pool });
   registerSupplierListings(app, { pool });
   registerCompanyReview(app, { pool });
   registerCompanyAccess(app, { pool, messageAdapter, rateLimitSecret });

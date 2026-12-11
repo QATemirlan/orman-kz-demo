@@ -9,6 +9,7 @@ import { migrate } from '../src/migrations.js';
 import { authScenarios } from '../test-support/auth-scenarios.js';
 import { recoveryScenarios } from '../test-support/recovery-scenarios.js';
 import { companyScenarios } from '../test-support/company-scenarios.js';
+import { requestScenarios } from '../test-support/request-scenarios.js';
 import { listingScenarios } from '../test-support/listing-scenarios.js';
 import { moderationScenarios } from '../test-support/moderation-scenarios.js';
 import { mediaScenarios } from '../test-support/media-scenarios.js';
@@ -47,11 +48,11 @@ test('starts with an empty database and exercises migrations, readiness and data
 
   await t.test('serializes concurrent migration runners and becomes ready', async () => {
     const results = await Promise.all([migrate(migratorUrl.href), migrate(migratorUrl.href)]);
-    assert.deepEqual(results.map(list => list.length).sort(), [0, 10]);
+    assert.deepEqual(results.map(list => list.length).sort(), [0, 11]);
     assert.equal((await migrate(migratorUrl.href)).length, 0);
 
     const applied = await migrator.query('SELECT name FROM dendro_migrations.migrations');
-    assert.equal(applied.rowCount, 10);
+    assert.equal(applied.rowCount, 11);
 
     const ready = await app.inject(readyPath);
     assert.equal(ready.statusCode, 200);
@@ -135,6 +136,7 @@ test('starts with an empty database and exercises migrations, readiness and data
   await mediaScenarios(t, appUrl.href, migrator, reader);
   await moderationScenarios(t, appUrl.href, migrator, reader);
   await listingScenarios(t, appUrl.href, migrator, reader);
+  await requestScenarios(t, appUrl.href, migrator, reader);
 });
 
 test('reports unavailability without database details when PostgreSQL cannot be reached', async t => {
