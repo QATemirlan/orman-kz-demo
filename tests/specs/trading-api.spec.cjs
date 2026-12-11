@@ -113,7 +113,15 @@ test.describe('complete platform workflow in isolated workspaces', () => {
       await supplier.locator('#market-menu summary').click();
       await supplier.locator('#theme').click();
       await expect(supplier.locator('html')).toHaveAttribute('data-theme', 'dark');
-      expect(await supplier.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(supplier.viewportSize().width);
+      const viewport = supplier.viewportSize().width;
+      const mobileLayout = await supplier.evaluate(width => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        overflow: Array.from(document.querySelectorAll('body *'))
+          .filter(node => node.getBoundingClientRect().right > width + 1)
+          .slice(0, 20)
+          .map(node => [node.tagName, typeof node.className === 'string' ? node.className : '', Math.round(node.getBoundingClientRect().right)]),
+      }), viewport);
+      expect(mobileLayout.scrollWidth, JSON.stringify(mobileLayout.overflow)).toBeLessThanOrEqual(viewport);
       await expect(supplier.locator('[data-listing-form]')).toBeVisible();
 
       const form = buyer.locator('[data-buyer-request]');
