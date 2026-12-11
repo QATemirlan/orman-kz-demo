@@ -61,6 +61,7 @@ export function renderListings(parent, company, regions, lang) {
   section.insertAdjacentHTML('beforeend', `
     <p>${text.intro}</p>
     <form data-listing-form>
+      <fieldset disabled data-listing-fields>
       <label>${text.plant}<select name="plantId" required></select></label>
       <label>${text.variant}<select name="variantId" required></select></label>
       <label>${text.region}<select name="regionCode" required></select></label>
@@ -69,6 +70,7 @@ export function renderListings(parent, company, regions, lang) {
       <label>${text.expires}<input name="validUntil" type="datetime-local" required></label>
       <div class="btns"><button class="primary" type="submit" disabled>${text.create}</button>
         <button type="button" data-edit-cancel hidden>${text.cancel}</button></div>
+      </fieldset>
     </form><p class="hint" role="status" data-listing-status></p><div data-listing-entries></div>`);
   const form = section.querySelector('form');
   const status = section.querySelector('[data-listing-status]');
@@ -214,6 +216,7 @@ export function renderListings(parent, company, regions, lang) {
     };
     resetForm();
     await loadSelected();
+    form.querySelector('[data-listing-fields]').disabled = false;
     await reload();
   }).catch(() => { status.textContent = text.fail; });
 }

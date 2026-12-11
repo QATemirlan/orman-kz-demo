@@ -1,0 +1,21 @@
+services:
+  database:
+    image: postgres:18.7-bookworm
+    environment:
+      POSTGRES_DB: dendro_stage
+      POSTGRES_PASSWORD: ${DENDRO_STAGE_DB_ADMIN:?run staging/start.sh}
+      DENDRO_MIGRATOR_PASSWORD: ${DENDRO_STAGE_DB_MIGRATOR:?run staging/start.sh}
+      DENDRO_APP_PASSWORD: ${DENDRO_STAGE_DB_APP:?run staging/start.sh}
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - stage-data:/var/lib/postgresql
+      - ../backend/database/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "dendro_stage"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  stage-data:
