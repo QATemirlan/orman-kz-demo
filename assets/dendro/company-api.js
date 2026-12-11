@@ -54,7 +54,7 @@ async function readRegions() {
   return regions;
 }
 
-export function renderCompanies(parent, lang) {
+export function renderCompanies(parent, lang, renderSupplier) {
   const text = texts[lang] ?? texts.ru;
   const root = document.createElement('section');
   root.dataset.companies = '';
@@ -207,6 +207,7 @@ export function renderCompanies(parent, lang) {
     description.textContent = [company.bin, text.statuses[company.status], text.roles[company.role],
       company.buyer ? text.buyer : '', company.supplier ? text.supplier : ''].filter(Boolean).join(' · ');
     current.append(title, description);
+    if (renderSupplier) renderSupplier(current, company, regions, lang);
     const path = '/companies/' + company.id;
     const canManage = ['owner', 'manager'].includes(company.role);
     if (canManage && company.status === 'draft') {

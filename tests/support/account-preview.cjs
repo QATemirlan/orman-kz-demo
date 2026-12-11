@@ -37,7 +37,7 @@ async function startAccountPreview(port = 4176) {
       '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', keyPath, '-out', certPath],
     { stdio: 'ignore' });
     await app.listen({ host: '127.0.0.1', port: 0 });
-    storefront = createStorefrontServer({ authApiPort: app.server.address().port,
+    storefront = createStorefrontServer({ authApiPort: app.server.address().port, catalogApiPort: app.server.address().port,
       tls: { cert: readFileSync(certPath), key: readFileSync(keyPath) } });
     storefront.listen(port, '127.0.0.1');
     await once(storefront, 'listening');
