@@ -7,6 +7,8 @@ const texts = {
     add: 'Создать компанию', save: 'Сохранить профиль', select: 'Выберите компанию', createTitle: 'Новая компания',
     inviteTitle: 'Приглашение', invite: 'Пригласить сотрудника', email: 'Почта сотрудника', role: 'Роль',
     token: 'Код приглашения', accept: 'Принять приглашение', sent: 'Приглашение принято к отправке.',
+    review: 'Проверка компании', askReview: 'Отправить профиль на проверку', reviewPending: 'Профиль на проверке',
+    reviewReturned: 'Профиль возвращён на доработку', reviewRejected: 'Профиль отклонён',
     team: 'Сотрудники', remove: 'Удалить сотрудника', change: 'Изменить роль', revoke: 'Отозвать приглашение',
     loaded: 'Профиль компании загружен.', empty: 'У вас пока нет компаний.', busy: 'Подождите…', ok: 'Данные обновлены.',
     denied: 'Действие недоступно для вашей роли.', invalid: 'Проверьте данные или срок приглашения.',
@@ -19,6 +21,8 @@ const texts = {
     add: 'Компания құру', save: 'Профильді сақтау', select: 'Компанияны таңдаңыз', createTitle: 'Жаңа компания',
     inviteTitle: 'Шақыру', invite: 'Қызметкерді шақыру', email: 'Қызметкердің поштасы', role: 'Рөл',
     token: 'Шақыру коды', accept: 'Шақыруды қабылдау', sent: 'Шақыру жіберуге қабылданды.',
+    review: 'Компанияны тексеру', askReview: 'Профильді тексеруге жіберу', reviewPending: 'Профиль тексерілуде',
+    reviewReturned: 'Профиль түзетуге қайтарылды', reviewRejected: 'Профиль қабылданбады',
     team: 'Қызметкерлер', remove: 'Қызметкерді шығару', change: 'Рөлді өзгерту', revoke: 'Шақыруды қайтарып алу',
     loaded: 'Компания профилі жүктелді.', empty: 'Компанияларыңыз әлі жоқ.', busy: 'Күтіңіз…', ok: 'Деректер жаңартылды.',
     denied: 'Рөліңіз үшін әрекет қолжетімсіз.', invalid: 'Деректерді немесе шақыру мерзімін тексеріңіз.',
@@ -150,6 +154,45 @@ export function renderCompanies(parent, lang) {
     section.append(row);
   }
 
+  async function showReview(company, path, mark) {
+    let review;
+    try {
+      review = (await accountRequest(path + '/review')).review;
+    } catch (error) {
+      if (error.status !== 404) throw error;
+    }
+    if (!root.isConnected || mark !== generation) return;
+    const section = document.createElement('section');
+    section.dataset.companyReview = '';
+    const heading = document.createElement('h4');
+    heading.textContent = text.review;
+    section.append(heading);
+    if (review) {
+      const caption = document.createElement('p');
+      const states = { pending: text.reviewPending, returned: text.reviewReturned, rejected: text.reviewRejected };
+      caption.textContent = [states[review.status], review.reason].filter(Boolean).join(' · ');
+      section.append(caption);
+    }
+    if (company.role === 'owner' && review?.status !== 'pending') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = text.askReview;
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await accountRequest(path + '/review', {});
+          await refresh(company.id);
+        } catch (error) {
+          status.textContent = errorText(error);
+        } finally {
+          button.disabled = false;
+        }
+      });
+      section.append(button);
+    }
+    current.append(section);
+  }
+
   async function show() {
     const mark = ++generation;
     const company = companies.find(item => item.id === selector.value);
@@ -223,6 +266,7 @@ export function renderCompanies(parent, lang) {
       for (const member of members) showMember(member, section, path, company.role === 'owner');
       current.append(section);
     }
+    if (canManage && company.status === 'draft') await showReview(company, path, mark);
     if (mark === generation) status.textContent = text.loaded;
   }
 
