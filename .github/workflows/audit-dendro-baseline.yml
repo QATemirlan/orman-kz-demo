@@ -95,6 +95,25 @@ jobs:
               await independent.goto(base + '/demo/#lot/garden');
               await independent.locator('[data-act=tab][data-id=quotes]').click();
               await independent.getByText('Предложений пока нет.').waitFor();
+              for (const [basePath, routes] of [
+                ['/', ['home/about', 'home/faq', 'home/data', 'feed', 'catalog/conifers', 'nurseries', 'nursery/nursery', 'lot/garden', 'rides', 'profile', 'inbox', 'notifications', 'favorites']],
+                ['/demo/', ['home/about', 'home/faq', 'home/data', 'feed', 'catalog/conifers', 'nurseries', 'nursery/nursery', 'lot/garden', 'rides', 'profile', 'inbox', 'notifications', 'favorites', 'add-plant']],
+              ]) {
+                for (const route of routes) {
+                  await page.goto(base + basePath + '#' + route);
+                  await page.locator('main').first().waitFor();
+                  await page.waitForFunction(() => document.querySelector('main')?.textContent.trim().length > 20);
+                  assert.doesNotMatch(await page.locator('main').innerText(), /Не удалось загрузить биржу/);
+                  console.log('PASS route ' + basePath + '#' + route);
+                }
+              }
+              await go('/demo/#inbox', '[data-act=chat]');
+              await page.locator('[data-act=chat]').first().click();
+              const message = page.locator('form[data-op=message]');
+              await message.locator('[name=text]').fill('Проверка сообщения в демо');
+              await message.locator('[type=submit]').click();
+              await page.locator('.bubblelist').getByText('Проверка сообщения в демо').waitFor();
+              console.log('PASS demo chat sends and renders a local text message');
               assert.deepEqual(jsErrors, []);
               console.log('PASS partial quote persists across reload and is absent in a separate browser context');
             } finally {
