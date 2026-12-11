@@ -52,9 +52,9 @@ export async function publicRequestRoutes(app, { pool }) {
   app.get('/requests/:id', { schema: requestParams }, async (request, reply) => {
     const { rows: [result] } = await pool.query(`
       SELECT ${requestFields},
-        ARRAY(SELECT row_to_json(line) FROM (
+        ARRAY(SELECT row_to_json(line_record) FROM (
           SELECT ${itemFields} FROM dendro.published_purchase_request_items i WHERE i.request_id = q.id ORDER BY i.line
-        ) AS line) AS items
+        ) AS line_record) AS items
       FROM dendro.published_purchase_requests q WHERE q.id = $1
     `, [request.params.id]);
     return result ? { request: result } : reply.code(404).send({ error: 'not_found' });
@@ -69,9 +69,9 @@ export function registerBuyerRequests(app, { pool }) {
       ) AS member, ARRAY(
         SELECT jsonb_build_object('id', q.id, 'title', v.title, 'version', v.version, 'reason', r.reason,
           'allowPartial', v.allow_partial, 'regionCode', v.region_code, 'requiredBy', v.required_by,
-          'items', ARRAY(SELECT row_to_json(line) FROM (
+          'items', ARRAY(SELECT row_to_json(line_record) FROM (
             SELECT ${itemFields} FROM dendro.purchase_request_items i WHERE i.request_id = q.id AND i.version = v.version ORDER BY i.line
-          ) AS line),
+          ) AS line_record),
           'status', CASE WHEN q.closed_at IS NOT NULL THEN 'closed' ELSE coalesce(r.status, 'draft') END)
         FROM dendro.purchase_requests q
         JOIN dendro.company_members m ON m.company_id = q.company_id AND m.user_id = $2 AND m.role = ANY($3)
@@ -108,9 +108,9 @@ export function registerRequestModeration(app, { pool }) {
       SELECT a.id, ARRAY(
         SELECT jsonb_build_object('id', q.id, 'companyId', q.company_id, 'version', v.version, 'title', v.title,
           'allowPartial', v.allow_partial, 'regionCode', v.region_code, 'requiredBy', v.required_by,
-          'items', ARRAY(SELECT row_to_json(line) FROM (
+          'items', ARRAY(SELECT row_to_json(line_record) FROM (
             SELECT ${itemFields} FROM dendro.purchase_request_items i WHERE i.request_id = q.id AND i.version = v.version ORDER BY i.line
-          ) AS line))
+          ) AS line_record))
         FROM dendro.purchase_request_reviews r JOIN dendro.purchase_requests q ON q.id = r.request_id
         JOIN dendro.purchase_request_versions v ON v.request_id = r.request_id AND v.version = r.version
         WHERE a.id IS NOT NULL AND r.status = 'pending' AND q.closed_at IS NULL AND NOT EXISTS (

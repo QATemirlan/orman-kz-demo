@@ -78,4 +78,4 @@ export function changePurchaseRequest(pool, id, actor, version, action, input) {
   }).catch(requestError);
 }
 
-export const itemFields = `i.line, i.variant_id AS "variantId", i.description, i.quantity::text, i.unit_code AS "unitCode"`;
+export const itemFields = `i.line, i.variant_id AS "variantId", i.description, i.quantity::text AS quantity, i.unit_code AS "unitCode"`;
