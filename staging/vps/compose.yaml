@@ -84,7 +84,7 @@ services:
       - ${DENDRO_LITE_RELEASE}/runtime:/run/stage/runtime
     healthcheck:
       test: ["CMD", "node", "staging/vps/health.mjs"]
-      interval: 20s
+      interval: 10s
       timeout: 5s
       retries: 5
 

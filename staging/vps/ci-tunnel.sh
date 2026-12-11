@@ -40,16 +40,24 @@ KbdInteractiveAuthentication no
 AuthenticationMethods publickey
 UsePAM yes
 AllowUsers root
-AllowTcpForwarding no
+AllowTcpForwarding local
 AllowStreamLocalForwarding local
 MaxSessions 0
+LogLevel DEBUG1
 EOF
-sudo /usr/sbin/sshd -f "$scratch/sshd_config"
+sudo /usr/sbin/sshd -E "$sshd_state/server.log" -f "$scratch/sshd_config"
 ssh -F /dev/null -N -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes \
   -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known_hosts" \
   -p 22222 -i "$scratch/client" -L "127.0.0.1:4443:$DENDRO_LITE_ROOT/live/runtime/stage.sock" root@127.0.0.1 &
 client=$!
-curl --retry 8 --retry-connrefused --silent --show-error --fail \
-  --cacert "$scratch/tls-cert.pem" "$DENDRO_LITE_ORIGIN/" >/dev/null
+if ! curl --retry 8 --retry-connrefused --silent --show-error --fail \
+  --cacert "$scratch/tls-cert.pem" "$DENDRO_LITE_ORIGIN/" >/dev/null; then
+  sudo tail -n 65 "$sshd_state/server.log"
+  sudo ls -ld "$DENDRO_LITE_ROOT/live/runtime/stage.sock"
+  sudo curl --silent --show-error --fail \
+    --unix-socket "$DENDRO_LITE_ROOT/live/runtime/stage.sock" \
+    --cacert "$scratch/tls-cert.pem" "$DENDRO_LITE_ORIGIN/" >/dev/null
+  exit 1
+fi
 kill -0 "$client"
 "$@"
