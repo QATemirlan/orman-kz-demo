@@ -1,0 +1,101 @@
+name: Audit Dendro repository baseline
+on:
+  push:
+    branches: [verify/dendro-public-http]
+    paths: [.github/workflows/audit-dendro-baseline.yml]
+permissions: {}
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Build the audited commit and check the HTTP contract
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/dendro-source"
+          cd "$RUNNER_TEMP/dendro-source"
+          git init -q
+          git fetch -q --depth=1 https://github.com/QATemirlan/orman-kz-demo.git 5e5ec8cd6652b71632ed272731ba0bd3d869114a
+          git checkout -q --detach FETCH_HEAD
+          git rev-parse HEAD
+          docker build --network=none -q -f deploy/Dockerfile -t dendro-audit .
+          docker run -d --name dendro-audit -p 127.0.0.1:3000:3000 dendro-audit
+          curl -fsS --retry 5 --retry-connrefused --max-time 5 -o /dev/null http://127.0.0.1:3000/
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          matrix = [
+              ("GET", "/", "200"), ("HEAD", "/", "200"),
+              ("GET", "/demo", "308"), ("GET", "/demo/", "200"),
+              ("POST", "/", "405"), ("GET", "/api/state", "404"),
+              ("GET", "/public/info", "404"),
+              *[("GET", path, "404") for path in ("/login/", "/register/", "/guest/", "/admin/")],
+          ]
+          assets = [p for p in Path("assets/dendro").rglob("*") if p.suffix in {".css", ".svg", ".webp", ".png", ".woff2"}]
+          matrix.extend(("GET", "/" + p.as_posix(), "200") for p in assets)
+          for method, path, expected in matrix:
+              output = subprocess.check_output(["curl", "-sS", "--max-time", "5", "-X" if method != "HEAD" else "-I", *([method] if method != "HEAD" else []), "-o", "/dev/null", "-w", "%{http_code}", "http://127.0.0.1:3000" + path], text=True)
+              print(f"{method} {path} -> {output}")
+              assert output == expected
+          print(f"PASS {len(matrix)} HTTP cases, including {len(assets)} served assets")
+          PY
+      - name: Check main demo scenarios in Chromium
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/dendro-browser"
+          cd "$RUNNER_TEMP/dendro-browser"
+          npm install --no-audit --no-fund playwright
+          npx playwright --version
+          npx playwright install --with-deps chromium
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch();
+            try {
+              const context = await browser.newContext();
+              const page = await context.newPage();
+              const jsErrors = [];
+              page.on('pageerror', error => jsErrors.push(error.message));
+              const base = 'http://127.0.0.1:3000';
+              const go = async (path, selector) => {
+                await page.goto(base + path);
+                await page.locator(selector).first().waitFor({timeout: 10000});
+              };
+              await go('/', 'h1');
+              assert.match(await page.locator('h1').innerText(), /Растения/);
+              await go('/#catalog', 'article.stock-row, article.market-product-card');
+              await go('/#feed', '#q');
+              await page.locator('#q').fill('несуществующее растение');
+              assert.match(await page.locator('#results').innerText(), /не найдено|ничего|нет|пусто/i);
+              await go('/#lot/garden', '[data-act=offer]');
+              await page.locator('[data-act=offer]').click();
+              await page.locator('[data-account=login]').waitFor();
+              await page.route('https://*.app.github.dev/**', route => route.abort());
+              await page.locator('[data-account=login]').click();
+              await page.locator('main [role=status]').filter({hasText:'временно недоступен'}).waitFor();
+              console.log('PASS browser public home, catalog, request search, account redirect and pilot failure UI');
+              await go('/demo/#profile', '[data-act=switch]');
+              await go('/demo/#lot/garden', '[data-act=offer]');
+              await page.locator('[data-act=offer]').click();
+              const form = page.locator('form[data-op=offers]');
+              await form.locator('[name=q0]').fill('10');
+              await form.locator('[name=p0]').fill('5000');
+              await form.locator('[name=delivery]').fill('Тестовая доставка');
+              await form.locator('[type=submit]').click();
+              await page.locator('[data-act=tab][data-id=quotes]').click();
+              await page.getByText('Тестовая доставка', {exact:false}).first().waitFor();
+              await page.reload();
+              await page.locator('[data-act=tab][data-id=quotes]').click();
+              await page.getByText('Тестовая доставка', {exact:false}).first().waitFor();
+              const independent = await browser.newPage();
+              await independent.goto(base + '/demo/#lot/garden');
+              await independent.locator('[data-act=tab][data-id=quotes]').click();
+              await independent.getByText('Предложений пока нет.').waitFor();
+              assert.deepEqual(jsErrors, []);
+              console.log('PASS partial quote persists across reload and is absent in a separate browser context');
+            } finally {
+              await browser.close();
+            }
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          JS
