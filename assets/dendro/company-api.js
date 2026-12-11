@@ -77,17 +77,22 @@ export function renderCompanies(parent, lang) {
   }
 
   function bind(form, work) {
+    let pending = false;
     form.onsubmit = async event => {
       event.preventDefault();
-      const button = form.querySelector('[type=submit]');
-      if (button.disabled) return;
-      button.disabled = true;
+      if (pending) return;
+      pending = true;
+      const button = event.submitter ?? form.querySelector('[type=submit]');
+      status.textContent = text.busy;
       try {
-        await work(Object.fromEntries(new FormData(form)));
+        const values = Object.fromEntries(new FormData(form));
+        if (button) button.disabled = true;
+        await work(values);
       } catch (error) {
         status.textContent = errorText(error);
       } finally {
-        button.disabled = false;
+        if (button) button.disabled = false;
+        pending = false;
       }
     };
   }

@@ -68,7 +68,7 @@ test.describe('company workspace in different browser sessions', () => {
       const result = await response;
       page.off('request', recordRequest);
       const signals = await form.evaluate(element => ({ ...element.dataset }));
-      expect(Boolean(result), JSON.stringify({ signals, outgoing })).toBe(true);
+      expect(Boolean(result), JSON.stringify({ signals, outgoing, status: await page.locator('[data-company-feedback]').innerText() })).toBe(true);
       const body = await result.json().catch(() => ({}));
       expect(result.status(), body.error ?? 'company creation').toBe(201);
       await expect(page.getByRole('heading', { name: legalName, exact: true })).toBeVisible();
