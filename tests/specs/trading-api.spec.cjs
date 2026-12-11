@@ -1,22 +1,39 @@
+const { execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { createRequire } = require('node:module');
 const { devices, expect, test } = require('@playwright/test');
 const { startAccountPreview } = require('../support/account-preview.cjs');
 
+const liteOrigin = process.env.GITHUB_ACTIONS === 'true' && process.env.DENDRO_LITE_ORIGIN;
+
+function runnerFixture(name) {
+  const root = process.env.DENDRO_LITE_ROOT;
+  if (!/^\/tmp\/dendro-lite-[0-9]+$/.test(root ?? '')) throw new Error('Expected an isolated runner directory');
+  return JSON.parse(execFileSync('sudo', ['cat', root + '/live/' + name], { encoding: 'utf8' }));
+}
+
 test.describe('complete platform workflow in isolated workspaces', () => {
-  test.skip(!process.env.DENDRO_ACCOUNT_BROWSER_TEST, 'Requires isolated PostgreSQL CI');
+  test.skip(!process.env.DENDRO_ACCOUNT_BROWSER_TEST && !liteOrigin, 'Requires isolated PostgreSQL CI');
 
   test('registers, moderates and trades through catalog, quotes and chat in both themes', async ({ browser }) => {
     test.setTimeout(55000);
     const pg = createRequire(require.resolve('../../backend/package.json'))('pg');
     const { readLocalDatabaseUrl } = await import('../../backend/src/config.js');
     const { createToken, tokenDigest } = await import('../../backend/src/auth/crypto.js');
-    const db = new pg.Client({ connectionString: readLocalDatabaseUrl(process.env, 'MIGRATION_DATABASE_URL', ['dendro_ci']).href });
-    const preview = await startAccountPreview();
+    const db = liteOrigin ? null :
+      new pg.Client({ connectionString: readLocalDatabaseUrl(process.env, 'MIGRATION_DATABASE_URL', ['dendro_ci']).href });
+    const preview = liteOrigin ? {
+      origin: liteOrigin,
+      adapter: { takeMessages: () => runnerFixture('runtime/synthetic-inbox.json').map(
+        ({ address, token }) => ({ contact: { address }, token }),
+      ) },
+      close: async () => {},
+    } : await startAccountPreview();
     const buyerContext = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: preview.origin });
     const supplierContext = await browser.newContext({ ...devices['Pixel 7'], ignoreHTTPSErrors: true, baseURL: preview.origin });
     const guestContext = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: preview.origin });
-    const staffContext = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: preview.origin });
+    const staffContext = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: preview.origin,
+      ...(liteOrigin && { storageState: runnerFixture('fixtures/qa-admin-state.json') }) });
     const password = 'synthetic trading browser password';
     const title = 'Закупка браузерных тестов';
 
@@ -51,16 +68,18 @@ test.describe('complete platform workflow in isolated workspaces', () => {
     }
 
     try {
-      await db.connect();
-      const { rows: [moderator] } = await db.query('INSERT INTO dendro.auth_users (mfa_required) VALUES (true) RETURNING id');
-      await db.query('INSERT INTO dendro.platform_moderators (user_id) VALUES ($1)', [moderator.id]);
-      const token = createToken();
-      await db.query(`
-        INSERT INTO dendro.auth_sessions (token_hash, user_id, expires_at, assurance)
-        VALUES ($1, $2, now() + interval '1 hour', 'mfa')
-      `, [tokenDigest(token), moderator.id]);
-      await staffContext.addCookies([{ name: '__Host-dendro-session', value: token, url: preview.origin,
-        secure: true, httpOnly: true, sameSite: 'Strict' }]);
+      if (db) {
+        await db.connect();
+        const { rows: [moderator] } = await db.query('INSERT INTO dendro.auth_users (mfa_required) VALUES (true) RETURNING id');
+        await db.query('INSERT INTO dendro.platform_moderators (user_id) VALUES ($1)', [moderator.id]);
+        const token = createToken();
+        await db.query(`
+          INSERT INTO dendro.auth_sessions (token_hash, user_id, expires_at, assurance)
+          VALUES ($1, $2, now() + interval '1 hour', 'mfa')
+        `, [tokenDigest(token), moderator.id]);
+        await staffContext.addCookies([{ name: '__Host-dendro-session', value: token, url: preview.origin,
+          secure: true, httpOnly: true, sameSite: 'Strict' }]);
+      }
       const buyer = await buyerContext.newPage();
       const supplier = await supplierContext.newPage();
       const moderatorPage = await staffContext.newPage();
@@ -230,7 +249,7 @@ test.describe('complete platform workflow in isolated workspaces', () => {
     } finally {
       await Promise.all([buyerContext.close(), supplierContext.close(), guestContext.close(), staffContext.close()]);
       await preview.close();
-      await db.end();
+      await db?.end();
     }
   });
 });

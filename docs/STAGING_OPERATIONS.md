@@ -64,3 +64,7 @@ Playwright открывает отдельный браузер. Для дове
 Предлагаемый вариант сохраняет проверки `pull_request` и `push` на `main` для backend, Chromium и staging. Проверки CI используют общедоступный checkout и одноразовую PostgreSQL. При обязательных проверках GitHub публикует единый итоговый job, который запускается на всех PR, включая изменения только документации. [Правила required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
 
 Выпуск демо запускается вручную из `main` через отдельный workflow `workflow_dispatch`. Сборка проверяет точный SHA, его присутствие в `main` и успешную регрессию той же ревизии. Шаг SSH имеет environment `vps-demo` с ограничением ветки и согласованием владельца, если тариф и правила репозитория это поддерживают. Ключ SSH доступен только этому шагу. Оставляем принудительную команду `dendro-ci`, атомарное переключение образа, контроль HTTP и предусмотренный откат. После принятия такого изменения слияния запускают CI обычным образом. [Условия запуска workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+
+## OPS-009 · Облегчённый закрытый staging
+
+План выше сохранился как исходная оценка более крупного контура. Для VPS с фактическим 1 vCPU и использованием только синтетических данных план согласуемого запуска описан в [облегчённом регламенте OPS-009](STAGING_LITE_VPS.md).

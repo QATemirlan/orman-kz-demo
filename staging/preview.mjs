@@ -1,16 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp } from '../backend/src/app.js';
 import { readLocalDatabaseUrl } from '../backend/src/config.js';
 import storefront from '../server.js';
+import { isolatedDatabaseUrl, runtimeDirectory, socketPath, stageOrigin } from './vps/connection.mjs';
 
-const state = process.env.DENDRO_STAGE_STATE;
+const container = process.argv.includes('--vps');
+const state = container ? runtimeDirectory : process.env.DENDRO_STAGE_STATE;
 const lookup = name => join(state, name);
 const storePath = lookup('synthetic-inbox.json');
-const origin = 'https://127.0.0.1:4443';
-const url = readLocalDatabaseUrl(process.env, 'DATABASE_URL', ['dendro_stage']);
+const url = container ? isolatedDatabaseUrl('app') : readLocalDatabaseUrl(process.env, 'DATABASE_URL', ['dendro_stage']);
 const inbox = [];
 function saveInbox() {
   writeFileSync(storePath + '.tmp', JSON.stringify(inbox), { mode: 0o600 });
@@ -29,7 +30,7 @@ async function receive(purpose, message) {
 saveInbox();
 const app = createApp({
   databaseUrl: url.href,
-  auth: { origin, rateLimitSecret: randomBytes(32), messageAdapter: {
+  auth: { origin: stageOrigin, rateLimitSecret: randomBytes(32), messageAdapter: {
     acceptsEmail: acceptEmail,
     sendVerification: message => receive('verify', message),
     sendPasswordReset: message => receive('reset', message),
@@ -53,11 +54,20 @@ try {
   const port = app.server.address().port;
   server = storefront.createStorefrontServer({
     catalogApiPort: port, authApiPort: port,
-    tls: { cert: readFileSync(lookup('cert.pem')), key: readFileSync(lookup('key.pem')) },
+    tls: { cert: readFileSync(container ? '/run/stage/cert.pem' : lookup('cert.pem')),
+      key: readFileSync(container ? '/run/stage/key.pem' : lookup('key.pem')) },
   });
-  server.listen(4443, '127.0.0.1');
+  if (container) {
+    const existing = lstatSync(socketPath, { throwIfNoEntry: false });
+    if (existing && !existing.isSocket()) throw new Error('Unsafe staging socket path');
+    if (existing) unlinkSync(socketPath);
+    server.listen(socketPath);
+  } else {
+    server.listen(4443, '127.0.0.1');
+  }
   await once(server, 'listening');
-  process.stdout.write('Synthetic Dendro stage listening on loopback HTTPS\n');
+  if (container) chmodSync(socketPath, 0o600);
+  process.stdout.write('Synthetic Dendro stage serving private HTTPS\n');
 } catch {
   await close();
   process.stderr.write('Could not start the synthetic staging preview.\n');

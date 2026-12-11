@@ -1,0 +1,106 @@
+x-node-limits: &node-limits
+  image: ${DENDRO_LITE_WEB_IMAGE:?use manage.sh}
+  pull_policy: never
+  user: "10001:10001"
+  mem_limit: 256m
+  memswap_limit: 256m
+  cpus: "0.40"
+  cpuset: "${DENDRO_LITE_CPUSET:-0}"
+  pids_limit: 80
+  read_only: true
+  tmpfs:
+    - '/tmp:size=16777216,mode=1777'
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  environment:
+    NODE_OPTIONS: --max-old-space-size=96
+  logging: &rotating-logs
+    driver: json-file
+    options:
+      max-size: "5m"
+      max-file: "3"
+
+services:
+  database:
+    image: ${DENDRO_LITE_DATABASE_IMAGE:?use manage.sh}
+    pull_policy: never
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: "0.35"
+    cpuset: "${DENDRO_LITE_CPUSET:-0}"
+    pids_limit: 96
+    shm_size: 64m
+    restart: unless-stopped
+    stop_grace_period: 25s
+    logging: *rotating-logs
+    environment:
+      POSTGRES_DB: dendro_stage
+      POSTGRES_PASSWORD_FILE: /run/stage/db-admin
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export DENDRO_MIGRATOR_PASSWORD="$$(cat /run/stage/db-migrator)"
+        export DENDRO_APP_PASSWORD="$$(cat /run/stage/db-app)"
+        exec /usr/local/bin/docker-entrypoint.sh "$$@"
+      - stage-database
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - autovacuum_work_mem=16MB
+      - -c
+      - max_connections=24
+      - -c
+      - max_wal_size=256MB
+    volumes:
+      - data:/var/lib/postgresql
+      - ${DENDRO_LITE_ROOT}/secrets/db-admin:/run/stage/db-admin:ro
+      - ${DENDRO_LITE_ROOT}/secrets/db-migrator:/run/stage/db-migrator:ro
+      - ${DENDRO_LITE_ROOT}/secrets/db-app:/run/stage/db-app:ro
+      - ${DENDRO_LITE_RELEASE}/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U postgres -d dendro_stage"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+
+  web:
+    <<: *node-limits
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 15s
+    volumes:
+      - ${DENDRO_LITE_ROOT}/secrets/db-app:/run/stage/db-app:ro
+      - ${DENDRO_LITE_ROOT}/secrets/tls-cert.pem:/run/stage/cert.pem:ro
+      - ${DENDRO_LITE_ROOT}/secrets/tls-key.pem:/run/stage/key.pem:ro
+      - ${DENDRO_LITE_RELEASE}/runtime:/run/stage/runtime
+    healthcheck:
+      test: ["CMD", "node", "staging/vps/health.mjs"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  setup:
+    <<: *node-limits
+    profiles: [operator]
+    entrypoint: [node, staging/vps/setup.mjs]
+    command: [initialize]
+    volumes:
+      - ${DENDRO_LITE_ROOT}/secrets/db-migrator:/run/stage/db-migrator:ro
+      - ${DENDRO_LITE_RELEASE}/fixtures:/run/stage/fixtures
+
+networks:
+  default:
+    internal: true
+
+volumes:
+  data:
+    name: dendro-stage-lite-${DENDRO_LITE_GENERATION}
