@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { createPool } from './database.js';
 import { authRoutes } from './auth/routes.js';
+import { organizationRoutes } from './organizations/routes.js';
 
 const readinessQuery = `
   SELECT
@@ -20,7 +21,10 @@ export function createApp({ databaseUrl, logger = false, auth }) {
 
   pool.on('error', () => app.log.warn('Idle PostgreSQL connection failed'));
   app.addHook('onClose', () => pool.end());
-  if (auth) app.register(authRoutes, { ...auth, pool, prefix: '/api/v1' });
+  if (auth) {
+    app.register(authRoutes, { ...auth, pool, prefix: '/api/v1' });
+    app.register(organizationRoutes, { ...auth, pool, prefix: '/api/v1' });
+  }
 
   app.get('/api/v1/health/live', async () => ({ status: 'ok' }));
 
