@@ -1,4 +1,5 @@
 import { bodySchema, protectSessionRoutes, readSession, uuidField } from '../auth/http.js';
+import { registerTelegramModeration } from '../integrations/telegram.js';
 import { registerRequestModeration } from '../requests/routes.js';
 import { registerListingModeration } from '../listings/routes.js';
 import { withTransaction } from '../database.js';
@@ -74,6 +75,7 @@ export async function moderationRoutes(app, { pool, origin }) {
     );
     return codes[result] ? reply.code(codes[result]).send({ error: result }) : { status: result };
   });
+  registerTelegramModeration(app, { pool });
   registerRequestModeration(app, { pool });
   registerListingModeration(app, { pool });
 }

@@ -6,7 +6,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { createStorefrontServer } = require('../../server.js');
 
-async function startAccountPreview(port = 4176) {
+async function startAccountPreview(port = 4176, telegram) {
   const { createApp } = await import('../../backend/src/app.js');
   const { createTestMessageAdapter } = await import('../../backend/src/auth/messages.js');
   const { readLocalDatabaseUrl } = await import('../../backend/src/config.js');
@@ -15,6 +15,7 @@ async function startAccountPreview(port = 4176) {
   const db = readLocalDatabaseUrl(process.env, 'DATABASE_URL', ['dendro_ci']);
   const app = createApp({
     databaseUrl: db.href,
+    telegram,
     auth: { origin, messageAdapter: adapter, rateLimitSecret: randomBytes(32) },
   });
   const directory = mkdtempSync(join(tmpdir(), 'dendro-https-'));

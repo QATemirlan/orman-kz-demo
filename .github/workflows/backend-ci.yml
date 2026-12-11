@@ -20,6 +20,7 @@ on:
       - assets/dendro/chat-api.js
       - assets/dendro/moderation-api.js
       - tests/specs/moderation-api.spec.cjs
+      - tests/specs/telegram-import.spec.cjs
       - tests/support/account-preview.cjs
       - tests/playwright.config.cjs
       - .github/workflows/backend-ci.yml
@@ -42,6 +43,7 @@ on:
       - assets/dendro/chat-api.js
       - assets/dendro/moderation-api.js
       - tests/specs/moderation-api.spec.cjs
+      - tests/specs/telegram-import.spec.cjs
       - tests/support/account-preview.cjs
       - tests/playwright.config.cjs
       - .github/workflows/backend-ci.yml
@@ -109,4 +111,4 @@ jobs:
           DATABASE_URL: postgresql://dendro_app:local-ci-app@127.0.0.1:${{ job.services.postgres.ports[5432] }}/dendro_ci
           MIGRATION_DATABASE_URL: postgresql://dendro_migrator:local-ci-migrator@127.0.0.1:${{ job.services.postgres.ports[5432] }}/dendro_ci
           DENDRO_ACCOUNT_BROWSER_TEST: '1'
-        run: npm --prefix ../tests test -- account-api.spec.cjs company-api.spec.cjs listing-api.spec.cjs trading-api.spec.cjs moderation-api.spec.cjs
+        run: npm --prefix ../tests test -- account-api.spec.cjs company-api.spec.cjs listing-api.spec.cjs trading-api.spec.cjs moderation-api.spec.cjs telegram-import.spec.cjs

@@ -2,21 +2,21 @@ import { accountRequest } from './account-api.js';
 
 const dictionary = {
   ru: {
-    title: 'Ручная модерация', company: 'Компании', listing: 'Предложения поставщиков', request: 'Заявки покупателей',
+    title: 'Ручная модерация', telegram: 'Импорт Telegram', reviewed: 'Отметить просмотренным', company: 'Компании', listing: 'Предложения поставщиков', request: 'Заявки покупателей',
     reason: 'Причина решения', approve: 'Одобрить', return: 'Вернуть на правку', reject: 'Отклонить',
     empty: 'Очередь пуста.', busy: 'Обновление очереди…', done: 'Решение сохранено.',
     conflict: 'Эта версия уже рассмотрена или изменилась.', unavailable: 'Не удалось загрузить очередь.',
     version: 'Версия', amount: 'Количество', price: 'Цена',
   },
   kk: {
-    title: 'Қолмен модерациялау', company: 'Компаниялар', listing: 'Жеткізуші ұсыныстары', request: 'Сатып алушы өтінімдері',
+    title: 'Қолмен модерациялау', telegram: 'Telegram импорты', reviewed: 'Қаралды деп белгілеу', company: 'Компаниялар', listing: 'Жеткізуші ұсыныстары', request: 'Сатып алушы өтінімдері',
     reason: 'Шешімнің себебі', approve: 'Мақұлдау', return: 'Түзетуге қайтару', reject: 'Қабылдамау',
     empty: 'Кезек бос.', busy: 'Кезек жаңартылуда…', done: 'Шешім сақталды.',
     conflict: 'Бұл нұсқа қаралды немесе өзгертілді.', unavailable: 'Кезекті жүктеу мүмкін болмады.',
     version: 'Нұсқа', amount: 'Саны', price: 'Бағасы',
   },
 };
-const types = ['company', 'listing', 'request'];
+const types = ['company', 'listing', 'request', 'telegram'];
 
 function append(parent, tag, value) {
   const element = document.createElement(tag);
@@ -42,10 +42,12 @@ export function renderModeration(parent, lang) {
     record.className = 'panel';
     record.dataset.reviewKind = kind;
     const plant = lang === 'kk' ? review.plantNameKk : review.plantNameRu;
-    const heading = review.profile?.legalName ?? review.title ??
+    const heading = kind === 'telegram' ? review.channelId + ' · ' + review.messageId : review.profile?.legalName ?? review.title ??
       ([plant, review.cultivar].filter(Boolean).join(' · ') || review.variantId);
     append(record, 'h4', heading);
-    if (kind === 'company') {
+    if (kind === 'telegram') {
+      append(record, 'p', review.body);
+    } else if (kind === 'company') {
       append(record, 'p', [review.profile.bin, review.profile.regionCode].join(' · '));
     } else {
       append(record, 'p', [text.version + ' ' + review.version, review.regionCode].join(' · '));
@@ -57,10 +59,12 @@ export function renderModeration(parent, lang) {
       }
     }
     const form = document.createElement('form');
+    const controls = kind === 'telegram' ? `<button type="submit" value="reviewed">${text.reviewed}</button>`
+      : `<button type="submit" value="approved">${text.approve}</button>
+        <button type="submit" value="returned">${text.return}</button>
+        <button type="submit" value="rejected">${text.reject}</button>`;
     form.innerHTML = `<label>${text.reason}<textarea name="reason" required maxlength="500"></textarea></label>
-      <div class="btns"><button type="submit" value="approved">${text.approve}</button>
-      <button type="submit" value="returned">${text.return}</button>
-      <button type="submit" value="rejected">${text.reject}</button></div>`;
+      <div class="btns">${controls}</div>`;
     let pending = false;
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -70,9 +74,9 @@ export function renderModeration(parent, lang) {
       pending = true;
       for (const button of form.querySelectorAll('button')) button.disabled = true;
       try {
-        await accountRequest('/admin/' + kind + '-reviews/' + review.id + '/decision', {
-          decision, reason, ...(kind !== 'company' && { version: review.version }),
-        });
+        const payload = kind === 'telegram' ? { note: reason } :
+          { decision, reason, ...(kind !== 'company' && { version: review.version }) };
+        await accountRequest('/admin/' + kind + '-reviews/' + review.id + '/decision', payload);
         await refresh();
         status.textContent = text.done;
       } catch (error) {
@@ -92,9 +96,11 @@ export function renderModeration(parent, lang) {
 
   async function refresh() {
     const company = await accountRequest('/admin/company-reviews');
-    const [listing, request] = await Promise.all([accountRequest('/admin/listing-reviews'), accountRequest('/admin/request-reviews')]);
+    const [listing, request, telegram] = await Promise.all([
+      accountRequest('/admin/listing-reviews'), accountRequest('/admin/request-reviews'), accountRequest('/admin/telegram-reviews'),
+    ]);
     if (!root.isConnected) return;
-    const responses = { company, listing, request };
+    const responses = { company, listing, request, telegram };
     queue.replaceChildren();
     for (const kind of types) {
       const group = document.createElement('section');
