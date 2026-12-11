@@ -14,19 +14,20 @@ jobs:
       - name: Check public DNS and the domain on the origin
         shell: bash
         run: |
-          for type in A AAAA NS; do
+          for type in A AAAA CNAME NS; do
             printf 'Google DNS %s ' "$type"
-            curl -fsS --connect-timeout 5 --max-time 10 "https://dns.google/resolve?name=dendro.kz&type=$type" | jq -c '{status: .Status, answers: [.Answer[]? | {type, data}], authority: [.Authority[]? | {name, type, data}]}' || true
+            curl -fsS --connect-timeout 5 --max-time 10 "https://dns.google/resolve?name=dendro.kz.ci&type=$type" | jq -c '{status: .Status, answers: [.Answer[]? | {type, data}], authority: [.Authority[]? | {name, type, data}]}' || true
           done
           printf 'Cloudflare DNS A '
-          curl -fsS --connect-timeout 5 --max-time 10 -H 'Accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=dendro.kz&type=A' | jq -c '{status: .Status, answers: [.Answer[]? | {type, data}], authority: [.Authority[]? | {name, type, data}]}' || true
-          curl -sS --connect-timeout 5 --max-time 10 --resolve dendro.kz:80:94.156.122.43 -o /dev/null -w 'Forced origin HTTP %{http_code}\n' http://dendro.kz/ || true
-          curl -sS --connect-timeout 5 --max-time 10 --resolve dendro.kz:443:94.156.122.43 -o /dev/null -w 'Forced origin HTTPS %{http_code}\n' https://dendro.kz/ || true
+          curl -fsS --connect-timeout 5 --max-time 10 -H 'Accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=dendro.kz.ci&type=A' | jq -c '{status: .Status, answers: [.Answer[]? | {type, data}], authority: [.Authority[]? | {name, type, data}]}' || true
+          curl -sSI --connect-timeout 5 --max-time 10 https://dendro.kz.ci/ | awk 'tolower($0) ~ /^(http\/|server:|location:|x-github-request-id:)/' || true
+          curl -sS --connect-timeout 5 --max-time 10 --resolve dendro.kz.ci:80:94.156.122.43 -o /dev/null -w 'Forced origin HTTP %{http_code}\n' http://dendro.kz.ci/ || true
+          curl -sS --connect-timeout 5 --max-time 10 --resolve dendro.kz.ci:443:94.156.122.43 -o /dev/null -w 'Forced origin HTTPS %{http_code}\n' https://dendro.kz.ci/ || true
       - name: Check public IP, domain and HTTPS
         shell: bash
         run: |
           failed=0
-          for base in http://94.156.122.43 http://dendro.kz https://dendro.kz; do
+          for base in http://94.156.122.43 http://dendro.kz.ci https://dendro.kz.ci; do
             for path in / /demo/ /assets/dendro/components.css; do
               url="$base$path"
               if result=$(curl --noproxy '*' --silent --show-error --location --max-redirs 5 \
