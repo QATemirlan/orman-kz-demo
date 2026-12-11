@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { readLocalDatabaseUrl } from '../src/config.js';
 
-const database = readLocalDatabaseUrl(process.env, 'MIGRATION_DATABASE_URL', ['dendro_ci', 'dendro_dev']);
+const database = readLocalDatabaseUrl(process.env, 'MIGRATION_DATABASE_URL', ['dendro_ci', 'dendro_dev', 'dendro_stage']);
 const db = new pg.Client({ connectionString: database.href, connectionTimeoutMillis: 2000 });
 try {
   await db.connect();
