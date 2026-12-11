@@ -2,7 +2,7 @@ name: Demo regression
 
 on:
   pull_request:
-    branches: [main, docs/dendro-launch-plan]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
