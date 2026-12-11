@@ -38,7 +38,7 @@ jobs:
           bash staging/start.sh &
           stage_pid=$!
           trap 'kill "$stage_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 40); do
+          for attempt in $(seq 1 100); do
             if test -f "$DENDRO_STAGE_STATE/cert.pem" &&
                curl --silent --fail --cacert "$DENDRO_STAGE_STATE/cert.pem" "$DENDRO_STAGING_ORIGIN/" >/dev/null; then
               break

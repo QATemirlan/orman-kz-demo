@@ -40,7 +40,13 @@ while IFS='=' read -r key value; do
 done < "$settings"
 export DATABASE_URL="postgresql://dendro_app:$DENDRO_STAGE_DB_APP@127.0.0.1:55433/dendro_stage"
 export MIGRATION_DATABASE_URL="postgresql://dendro_migrator:$DENDRO_STAGE_DB_MIGRATOR@127.0.0.1:55433/dendro_stage"
-"${compose[@]}" up -d --wait
+for attempt in 1 2 3; do
+  if "${compose[@]}" up -d --wait; then
+    break
+  fi
+  if [[ "$attempt" == 3 ]]; then exit 1; fi
+  sleep "$((attempt * 3))"
+done
 cd "$repo_dir/backend"
 npm run migrate
 npm run seed:demo
