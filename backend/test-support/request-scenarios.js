@@ -58,14 +58,29 @@ export async function requestScenarios(t, databaseUrl, migrator, reader) {
     assert.equal((await request('GET', '/admin/request-reviews', admin)).json().items[0].items.length, 2);
     assert.equal((await post(decision, admin, review)).statusCode, 200);
     assert.equal((await post(decision, admin, review)).statusCode, 409);
-    const published = (await request('GET', path)).json().request;
+    const published = (await request('GET', path, owner)).json().request;
     assert.equal(published.items.length, 2);
     assert.equal(published.items[1].quantity, '2.500000');
     assert.equal((await request('GET', '/requests?regionCode=DEMO-ALA')).json().items[0].id, id);
+    const anonymous = (await request('GET', path)).json().request;
+    assert.deepEqual(Object.keys(anonymous).sort(), ['categoryCodes', 'id', 'regionCode', 'requiredBy', 'title']);
+    assert.deepEqual(anonymous.categoryCodes, ['DEMO-CONIFERS']);
+    assert.deepEqual((await request('GET', path, outsider)).json().request, anonymous);
+    assert.deepEqual((await request('GET', '/requests?regionCode=DEMO-ALA')).json().items[0], anonymous);
+    const provider = await post('/companies', outsider, {
+      bin: '991240000172', legalName: 'Тестовый поставщик сметы', regionCode: 'DEMO-ALA', buyer: false, supplier: true,
+    });
+    assert.equal(provider.statusCode, 201);
+    assert.deepEqual((await request('GET', path, outsider)).json().request, anonymous);
+    await migrator.query("UPDATE dendro.companies SET status = 'verified' WHERE id = $1", [provider.json().company.id]);
+    assert.deepEqual((await request('GET', path, outsider)).json().request.items, published.items);
+    const signedIn = await request('GET', '/requests?regionCode=DEMO-ALA', outsider);
+    assert.equal(signedIn.json().items[0].version, 1);
+    assert.equal(signedIn.headers['cache-control'], 'no-store');
     const edit = { ...owner, payload: { ...draft, version: 1, title: 'Новая версия' } };
     assert.equal((await request('PATCH', path, edit)).json().version, 2);
     assert.equal((await request('PATCH', path, edit)).statusCode, 409);
-    assert.equal((await request('GET', path)).json().request.version, 1);
+    assert.equal((await request('GET', path, owner)).json().request.version, 1);
     assert.equal((await post(path + '/close', outsider, { version: 2 })).statusCode, 404);
     assert.equal((await post(path + '/close', owner, { version: 2 })).statusCode, 200);
     assert.equal((await request('GET', path)).statusCode, 404);
