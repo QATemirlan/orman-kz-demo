@@ -11,6 +11,8 @@ on:
       - tests/specs/catalog-api.spec.cjs
       - assets/dendro/account-api.js
       - tests/specs/account-api.spec.cjs
+      - assets/dendro/company-api.js
+      - tests/specs/company-api.spec.cjs
       - tests/support/account-preview.cjs
       - tests/playwright.config.cjs
       - .github/workflows/backend-ci.yml
@@ -24,6 +26,8 @@ on:
       - tests/specs/catalog-api.spec.cjs
       - assets/dendro/account-api.js
       - tests/specs/account-api.spec.cjs
+      - assets/dendro/company-api.js
+      - tests/specs/company-api.spec.cjs
       - tests/support/account-preview.cjs
       - tests/playwright.config.cjs
       - .github/workflows/backend-ci.yml
@@ -86,8 +90,8 @@ jobs:
           curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 \
             "http://127.0.0.1:$DENDRO_CATALOG_API_PORT/api/v1/health/ready"
           npm --prefix ../tests test -- catalog-api.spec.cjs
-      - name: Verify signup and session isolation through browser HTTPS
+      - name: Verify account and company isolation through browser HTTPS
         env:
           DATABASE_URL: postgresql://dendro_app:local-ci-app@127.0.0.1:${{ job.services.postgres.ports[5432] }}/dendro_ci
           DENDRO_ACCOUNT_BROWSER_TEST: '1'
-        run: npm --prefix ../tests test -- account-api.spec.cjs
+        run: npm --prefix ../tests test -- account-api.spec.cjs company-api.spec.cjs

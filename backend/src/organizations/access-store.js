@@ -26,9 +26,10 @@ export async function listMembers(pool, companyId, actor) {
   if (!membership) return { error: 'not_found' };
   if (!['owner', 'manager'].includes(membership.role)) return { error: 'forbidden' };
   const { rows } = await pool.query(`
-    SELECT m.user_id AS "userId", m.role, m.joined_at AS "joinedAt"
+    SELECT m.user_id AS "userId", m.role, m.joined_at AS "joinedAt", c.address AS email
     FROM dendro.company_members m
     JOIN dendro.company_members actor ON actor.company_id = m.company_id AND actor.user_id = $2
+    LEFT JOIN dendro.auth_contacts c ON c.user_id = m.user_id AND c.kind = 'email'
     WHERE m.company_id = $1 AND actor.role IN ('owner', 'manager')
     ORDER BY m.joined_at, m.user_id LIMIT 100
   `, [companyId, actor]);
