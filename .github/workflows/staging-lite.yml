@@ -29,6 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
@@ -51,12 +52,7 @@ jobs:
       - name: Verify HTTPS, concurrent login and desktop/mobile trading
         run: |
           sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh moderator
-          sudo --preserve-env=GITHUB_ACTIONS,DENDRO_LITE_ROOT "$(command -v node)" staging/vps/ci-tunnel.mjs &
-          relay=$!
-          trap 'sudo kill "$relay" 2>/dev/null || true' EXIT
-          sudo install -m 644 "$DENDRO_LITE_ROOT/secrets/tls-cert.pem" "$RUNNER_TEMP/stage-cert.pem"
-          curl --retry 8 --retry-connrefused --silent --show-error --fail --cacert "$RUNNER_TEMP/stage-cert.pem" "$DENDRO_LITE_ORIGIN/" >/dev/null
-          npm --prefix tests test -- staging-lite.spec.cjs trading-api.spec.cjs
+          bash staging/vps/ci-tunnel.sh npm --prefix tests test -- staging-lite.spec.cjs trading-api.spec.cjs
           bash staging/vps/check-limits.sh
       - name: Verify backup, rejected release, restore and rollback
         run: |

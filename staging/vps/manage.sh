@@ -34,7 +34,7 @@ preflight() {
   printf 'CPU %s, load5 %s, MemAvailable %s MiB, free disk %s MiB\n' "$cpus" "$load5" "$((memory_kib / 1024))" "$disk_mib"
   ((memory_kib >= 1280 * 1024)) || fail 'Stage requires at least 1280 MiB available memory before activation'
   ((disk_mib >= 10240)) || fail 'Stage requires 10 GiB free at its state directory'
-  awk -v load="$load5" -v cores="$cpus" 'BEGIN { exit !(load <= cores * 0.70) }' ||
+  awk -v average="$load5" -v cores="$cpus" 'BEGIN { exit !(average <= cores * 0.70) }' ||
     fail 'Host load exceeds the staging preflight threshold'
   local docker_root
   docker_root=$(docker info --format '{{.DockerRootDir}}')
