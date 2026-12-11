@@ -1,0 +1,33 @@
+name: Verify Dendro public HTTP
+
+on:
+  push:
+    branches: [verify/dendro-public-http]
+
+permissions: {}
+
+jobs:
+  public-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check public IP, domain and HTTPS
+        shell: bash
+        run: |
+          failed=0
+          for base in http://94.156.122.43 http://dendro.kz https://dendro.kz; do
+            for path in / /demo/ /assets/dendro/components.css; do
+              url="$base$path"
+              if result=$(curl --noproxy '*' --silent --show-error --location --max-redirs 5 \
+                  --connect-timeout 7 --max-time 12 -o /dev/null \
+                  --write-out '%{http_code} %{url_effective}' "$url"); then
+                printf '%s -> %s\n' "$url" "$result"
+                [[ $result == '200 '* ]] || failed=1
+              else
+                printf '%s -> %s\n' "$url" "$result"
+                failed=1
+                break
+              fi
+            done
+          done
+          exit "$failed"
