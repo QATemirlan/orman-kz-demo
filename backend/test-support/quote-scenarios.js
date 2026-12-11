@@ -25,7 +25,7 @@ export async function quoteScenarios(t, databaseUrl, migrator, reader) {
   const due = new Date(Date.now() + 7 * 86400000).toISOString();
   const deliveryBy = new Date(Date.now() + 3 * 86400000).toISOString();
 
-  async function publish(allowPartial) {
+  async function createRequest(allowPartial, publish = true) {
     const response = await request('POST', buyerRequests, { ...buyer, payload: {
       title: 'Тестовая смета', regionCode: 'DEMO-ALA', allowPartial, requiredBy: due,
       items: [
@@ -35,14 +35,15 @@ export async function quoteScenarios(t, databaseUrl, migrator, reader) {
     } });
     assert.equal(response.statusCode, 201);
     const { id } = response.json();
-    await migrator.query(`
+    if (publish) await migrator.query(`
       INSERT INTO dendro.purchase_request_reviews (request_id,version,status,decided_by,decided_at,reason)
       VALUES ($1,1,'approved',$2,now(),'Тестовый сценарий')
     `, [id, other.id]);
     return id;
   }
-  const requestId = await publish(true);
-  const strictId = await publish(false);
+  const requestId = await createRequest(true);
+  const strictId = await createRequest(false);
+  const privateId = await createRequest(true, false);
   const base = { requestId, requestVersion: 1, deliveryBy, deliveryKzt: '2.20', note: 'Привезём тестовую партию',
     lines: [{ line: 1, quantity: '2', priceKzt: '110.10' }] };
   const send = (company, actor, fields = {}) => request('POST', collection(company),
@@ -53,6 +54,11 @@ export async function quoteScenarios(t, databaseUrl, migrator, reader) {
     assert.equal((await send(buyerId, buyer)).statusCode, 403);
     assert.equal((await send(supplierId, other)).statusCode, 404);
     assert.equal((await send(supplierId, seller, { requestVersion: 2 })).statusCode, 409);
+    const hidden = await send(supplierId, seller, { requestId: privateId });
+    const missing = await send(supplierId, seller, { requestId: randomUUID() });
+    assert.equal(hidden.statusCode, 404);
+    assert.equal(missing.statusCode, 404);
+    assert.deepEqual(hidden.json(), missing.json());
     assert.equal((await send(supplierId, seller, { requestId: strictId })).statusCode, 422);
     assert.equal((await send(supplierId, seller, { lines: [{ ...base.lines[0], quantity: '5' }] })).statusCode, 422);
     assert.equal((await send(supplierId, seller, { lines: [...base.lines, ...base.lines] })).statusCode, 422);

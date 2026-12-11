@@ -34,7 +34,12 @@ export function sendQuote(pool, supplierId, actor, input) {
       SELECT version, allow_partial, $3::timestamptz BETWEEN clock_timestamp() AND required_by AS delivery_fits
       FROM dendro.published_purchase_requests WHERE id = $1 AND version = $2
     `, [input.requestId, input.requestVersion, input.deliveryBy]);
-    if (!published) return { error: 'request_conflict' };
+    if (!published) {
+      const { rowCount } = await db.query(`
+        SELECT 1 FROM dendro.purchase_request_reviews WHERE request_id = $1 AND status = 'approved' LIMIT 1
+      `, [input.requestId]);
+      return { error: rowCount ? 'request_conflict' : 'not_found' };
+    }
     if (!published.delivery_fits) return { error: 'invalid_quote' };
 
     if (!published.allow_partial) {
