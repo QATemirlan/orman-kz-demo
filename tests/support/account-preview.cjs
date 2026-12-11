@@ -41,7 +41,7 @@ async function startAccountPreview(port = 4176) {
       tls: { cert: readFileSync(certPath), key: readFileSync(keyPath) } });
     storefront.listen(port, '127.0.0.1');
     await once(storefront, 'listening');
-    return { origin, adapter, close };
+    return { origin, apiOrigin: 'http://127.0.0.1:' + app.server.address().port, adapter, close };
   } catch (error) {
     await close();
     throw error;

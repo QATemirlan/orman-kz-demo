@@ -728,13 +728,18 @@ let polling=false;
 async function poll(){if(!db||polling||document.hidden)return;polling=true;const mark=epoch,currentToken=token;try{const state=await api('state');if(mark!==epoch||currentToken!==token)return;db=state;chrome();if(view?.type==='chat'&&modal.open){paintThread();const c=db.chats.find(c=>c.lot===view.id&&c.seller===view.seller);if(c&&unread(c)){await api('read',{lot:view.id,seller:view.seller});for(const m of c.messages)if(m.from!==db.me)m.read=true;chrome()}}else if(page==='notifications')notifications();else if(page==='inbox'&&!globalThis.pagesAccount)inbox();else if(page==='feed'&&!modal.open)results()}catch{/* Следующая синхронизация повторит запрос. */}finally{polling=false}}
 if(new URLSearchParams(location.search).get('account') === 'api'){
   try {
-    const [{renderAccount},{renderCompanies},{renderListings}] = await Promise.all([
+    const [{renderAccount},{renderCompanies},{renderListings},{renderTrading}] = await Promise.all([
       import(new URL('account-api.js',dendroAssets)),
       import(new URL('company-api.js',dendroAssets)),
       import(new URL('listing-api.js',dendroAssets)),
+      import(new URL('trading-api.js',dendroAssets)),
     ]);
     const lang = new URLSearchParams(location.search).get('lang') === 'kk' ? 'kk' : 'ru';
-    globalThis.pagesAccount = () => renderAccount(main,heading,lang,panel => renderCompanies(panel,lang,renderListings));
+    const renderCompanyWork = (...company) => {
+      renderListings(...company);
+      renderTrading(...company);
+    };
+    globalThis.pagesAccount = () => renderAccount(main,heading,lang,panel => renderCompanies(panel,lang,renderCompanyWork));
   } catch {
     globalThis.pagesAccount = () => {
       main.innerHTML = heading('Личный кабинет','Аккаунт временно недоступен. Попробуйте позже.');

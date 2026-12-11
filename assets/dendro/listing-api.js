@@ -27,12 +27,12 @@ const textByLanguage = {
   },
 };
 
-function dateInput(value) {
+export function dateInput(value) {
   const date = new Date(value);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-async function catalogPlants() {
+export async function catalogPlants() {
   const plants = [];
   let cursor = null;
   do {

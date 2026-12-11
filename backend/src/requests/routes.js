@@ -53,7 +53,11 @@ export async function publicRequestRoutes(app, { pool }) {
     const { rows: [result] } = await pool.query(`
       SELECT ${requestFields},
         ARRAY(SELECT row_to_json(line_record) FROM (
-          SELECT ${itemFields} FROM dendro.published_purchase_request_items i WHERE i.request_id = q.id ORDER BY i.line
+          SELECT ${itemFields}, p.name_ru AS "plantNameRu", p.name_kk AS "plantNameKk", v.cultivar
+          FROM dendro.published_purchase_request_items i
+          LEFT JOIN dendro.public_plant_variants v ON v.id = i.variant_id
+          LEFT JOIN dendro.public_plants p ON p.id = v.plant_id
+          WHERE i.request_id = q.id ORDER BY i.line
         ) AS line_record) AS items
       FROM dendro.published_purchase_requests q WHERE q.id = $1
     `, [request.params.id]);
