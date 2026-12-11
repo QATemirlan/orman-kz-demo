@@ -1,0 +1,1 @@
+dendro-ci ALL=(root) NOPASSWD: /usr/local/sbin/dendro-release ^[0-9a-f]{40}$
