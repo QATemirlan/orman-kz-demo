@@ -54,6 +54,7 @@ test.describe('company workspace in different browser sessions', () => {
         const control = element.querySelector('button[type=submit]');
         element.dataset.owner = control.form === element ? 'form' : 'other';
         element.dataset.handler = typeof element.onsubmit;
+        element.dataset.connected = String(element.isConnected);
         control.addEventListener('click', event => {
           element.dataset.click = event.defaultPrevented ? 'cancelled' : 'normal';
         });
@@ -61,14 +62,18 @@ test.describe('company workspace in different browser sessions', () => {
           element.dataset.submit = event.defaultPrevented ? 'cancelled' : 'normal';
         });
       });
+      const errors = [];
+      const recordError = error => errors.push(error.message.split('\n')[0]);
       page.on('request', recordRequest);
+      page.on('pageerror', recordError);
       const response = page.waitForResponse(result => result.request().method() === 'POST' &&
         result.url().endsWith('/api/v1/companies'), { timeout: 9000 }).catch(() => null);
       await form.getByRole('button', { name: 'Создать компанию' }).click();
       const result = await response;
       page.off('request', recordRequest);
+      page.off('pageerror', recordError);
       const signals = await form.evaluate(element => ({ ...element.dataset }));
-      expect(Boolean(result), JSON.stringify({ signals, outgoing, status: await page.locator('[data-company-feedback]').innerText() })).toBe(true);
+      expect(Boolean(result), JSON.stringify({ signals, outgoing, errors, status: await page.locator('[data-company-feedback]').innerText() })).toBe(true);
       const body = await result.json().catch(() => ({}));
       expect(result.status(), body.error ?? 'company creation').toBe(201);
       await expect(page.getByRole('heading', { name: legalName, exact: true })).toBeVisible();

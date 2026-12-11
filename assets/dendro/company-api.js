@@ -78,23 +78,25 @@ export function renderCompanies(parent, lang) {
 
   function bind(form, work) {
     let pending = false;
-    form.onsubmit = async event => {
-      event.preventDefault();
-      if (pending) return;
+    const button = form.querySelector('[type=submit]');
+    async function submit() {
+      if (pending || !form.reportValidity()) return;
       pending = true;
-      const button = event.submitter ?? form.querySelector('[type=submit]');
+      button.disabled = true;
       status.textContent = text.busy;
       try {
-        const values = Object.fromEntries(new FormData(form));
-        if (button) button.disabled = true;
-        await work(values);
+        await work(Object.fromEntries(new FormData(form)));
       } catch (error) {
         status.textContent = errorText(error);
       } finally {
-        if (button) button.disabled = false;
         pending = false;
+        button.disabled = false;
       }
-    };
+    }
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      void submit();
+    });
   }
 
   function setRegionOptions(form, value) {
