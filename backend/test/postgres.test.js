@@ -9,6 +9,7 @@ import { migrate } from '../src/migrations.js';
 import { authScenarios } from '../test-support/auth-scenarios.js';
 import { recoveryScenarios } from '../test-support/recovery-scenarios.js';
 import { companyScenarios } from '../test-support/company-scenarios.js';
+import { referenceTreeScenarios } from '../test-support/reference-tree-scenarios.js';
 import { catalogScenarios } from '../test-support/catalog-scenarios.js';
 import { companyAccessScenarios } from '../test-support/company-access-scenarios.js';
 
@@ -43,11 +44,11 @@ test('starts with an empty database and exercises migrations, readiness and data
 
   await t.test('serializes concurrent migration runners and becomes ready', async () => {
     const results = await Promise.all([migrate(migratorUrl.href), migrate(migratorUrl.href)]);
-    assert.deepEqual(results.map(list => list.length).sort(), [0, 6]);
+    assert.deepEqual(results.map(list => list.length).sort(), [0, 7]);
     assert.equal((await migrate(migratorUrl.href)).length, 0);
 
     const applied = await migrator.query('SELECT name FROM dendro_migrations.migrations');
-    assert.equal(applied.rowCount, 6);
+    assert.equal(applied.rowCount, 7);
 
     const ready = await app.inject(readyPath);
     assert.equal(ready.statusCode, 200);
@@ -122,6 +123,7 @@ test('starts with an empty database and exercises migrations, readiness and data
     assert.equal((await app.inject('/api/v1/me')).statusCode, 404);
   });
 
+  await referenceTreeScenarios(t, migratorUrl.href, migrator, reader);
   await catalogScenarios(t, app, migrator, reader);
   await authScenarios(t, appUrl.href, migrator);
   await recoveryScenarios(t, appUrl.href, migrator, reader);
