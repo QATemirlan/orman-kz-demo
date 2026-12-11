@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     env:
-      DENDRO_STAGE_STATE: ${{ runner.temp }}/dendro-stage
+      DENDRO_STAGE_STATE: /tmp/dendro-stage-${{ github.run_id }}
       DENDRO_STAGING_ORIGIN: https://127.0.0.1:4443
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
