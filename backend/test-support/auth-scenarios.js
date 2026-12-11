@@ -22,7 +22,7 @@ export async function authScenarios(t, databaseUrl, migrator) {
       url: '/api/v1' + endpoint,
       payload,
       remoteAddress: ip,
-      headers: { origin: site, ...(cookie && { cookie }) },
+      headers: { ...(site !== null && { origin: site }), ...(cookie && { cookie }) },
     });
   const register = email => send('/auth/register', { payload: { email } });
   const verify = (token, value = password) => send('/auth/verify', { payload: { token, password: value } });
@@ -38,6 +38,9 @@ export async function authScenarios(t, databaseUrl, migrator) {
     assert.equal((await send('/auth/register', { payload: { email: 1234 } })).statusCode, 400);
     assert.equal((await send('/auth/register', { payload: { email: 'owner@dendro.test', password } })).statusCode, 400);
     assert.equal((await send('/auth/register', { payload: { email: 'owner@dendro.test' }, site: 'https://other.test' })).statusCode, 403);
+    for (const site of [null, 'null', `${origin}, https://other.test`]) {
+      assert.equal((await send('/auth/register', { payload: { email: 'owner@dendro.test' }, site })).statusCode, 403);
+    }
     assert.equal((await verify('bad-token')).statusCode, 400);
     assert.deepEqual(messages.takeMessages(), []);
   });
@@ -125,6 +128,7 @@ export async function authScenarios(t, databaseUrl, migrator) {
   await t.test('blocks cross-origin logout, revokes the server session and rejects expired sessions', async () => {
     const forbidden = await send('/auth/logout', { cookie, site: 'https://other.test' });
     assert.equal(forbidden.statusCode, 403);
+    assert.equal((await send('/auth/logout', { cookie, site: null })).statusCode, 403);
     assert.equal((await me(cookie)).statusCode, 200);
 
     const logout = await send('/auth/logout', { cookie });
@@ -153,5 +157,65 @@ export async function authScenarios(t, databaseUrl, migrator) {
     assert.equal(limited.statusCode, 429);
     assert.equal(limited.headers['retry-after'], '900');
     assert.deepEqual(limited.json(), { error: 'rate_limited' });
+  });
+
+  await t.test('parallel registrations and different tokens never replace the first credential or leave an orphan', async () => {
+    const email = 'parallel@dendro.test';
+    const before = await migrator.query('SELECT count(*)::integer AS count FROM dendro.auth_users');
+    const requests = await Promise.all([register(email), register(email)]);
+    assert.deepEqual(requests.map(res => res.statusCode), [202, 202]);
+    const deliveries = messages.takeMessages();
+    assert.equal(deliveries.length, 2);
+    const alternate = 'another synthetic passphrase';
+    const checks = await Promise.all([verify(deliveries[0].token), verify(deliveries[1].token, alternate)]);
+    assert.deepEqual(checks.map(res => res.statusCode).sort(), [204, 400]);
+    const after = await migrator.query('SELECT count(*)::integer AS count FROM dendro.auth_users');
+    assert.equal(after.rows[0].count, before.rows[0].count + 1);
+    assert.equal((await register(email)).statusCode, 202);
+    assert.deepEqual(messages.takeMessages(), []);
+    assert.equal((await login(email, checks[0].statusCode === 204 ? password : alternate)).statusCode, 200);
+    assert.equal((await login(email, checks[0].statusCode === 204 ? alternate : password)).statusCode, 401);
+  });
+
+  await t.test('disabled accounts cannot log in or use a previously issued session', async () => {
+    const email = 'disabled@dendro.test';
+    assert.equal((await register(email)).statusCode, 202);
+    const [{ token }] = messages.takeMessages();
+    assert.equal((await verify(token)).statusCode, 204);
+    const loggedIn = await login(email);
+    assert.equal(loggedIn.statusCode, 200);
+    const before = loggedIn.headers['set-cookie'].split(';')[0];
+    await migrator.query('UPDATE dendro.auth_users SET disabled_at = now() WHERE id = $1', [loggedIn.json().user.id]);
+    assert.equal((await me(before)).statusCode, 401);
+    const blocked = await login(email);
+    assert.equal(blocked.statusCode, 401);
+    assert.deepEqual(blocked.json(), { error: 'invalid_credentials' });
+    assert.equal(blocked.headers['set-cookie'], undefined);
+  });
+
+  await t.test('only the trusted loopback proxy can supply one client IP', async t => {
+    const proxied = createApp({
+      databaseUrl,
+      auth: {
+        origin, messageAdapter: createTestMessageAdapter(), rateLimitSecret: 'isolated-test-key-for-proxy-suite',
+        trustLoopbackProxy: true,
+      },
+    });
+    t.after(() => proxied.close());
+    const request = (peer, forwarded, index) => proxied.inject({
+      method: 'POST', url: '/api/v1/auth/register', remoteAddress: peer,
+      headers: { origin, ...(forwarded !== undefined && { 'x-forwarded-for': forwarded }) },
+      payload: { email: `proxy-${index}@dendro.test` },
+    });
+    for (const bad of [undefined, '203.0.113.1, 203.0.113.2', 'unknown']) {
+      const response = await request('127.0.0.1', bad, 0);
+      assert.deepEqual(response.json(), { error: 'invalid_client_ip' });
+      assert.equal(response.statusCode, 400);
+    }
+    for (let index = 1; index <= 12; index++) {
+      assert.equal((await request('192.0.2.200', `203.0.113.${index}`, index)).statusCode, 202);
+    }
+    assert.equal((await request('192.0.2.200', '203.0.113.13', 13)).statusCode, 429);
+    assert.equal((await request('127.0.0.1', '203.0.113.13', 13)).statusCode, 202);
   });
 }

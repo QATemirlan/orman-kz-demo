@@ -60,6 +60,13 @@ export function readTestAuthConfig(env, host) {
   if (!env.AUTH_RATE_LIMIT_SECRET || Buffer.byteLength(env.AUTH_RATE_LIMIT_SECRET) < 32) {
     throw new Error('AUTH_RATE_LIMIT_SECRET must contain at least 32 bytes');
   }
+  if (env.AUTH_TRUST_PROXY !== undefined && env.AUTH_TRUST_PROXY !== 'loopback') {
+    throw new Error('AUTH_TRUST_PROXY must be loopback when set');
+  }
   readLocalDatabaseUrl(env, 'DATABASE_URL', ['dendro_dev', 'dendro_ci']);
-  return { origin: origin.origin, rateLimitSecret: env.AUTH_RATE_LIMIT_SECRET };
+  return {
+    origin: origin.origin,
+    rateLimitSecret: env.AUTH_RATE_LIMIT_SECRET,
+    trustLoopbackProxy: env.AUTH_TRUST_PROXY === 'loopback',
+  };
 }

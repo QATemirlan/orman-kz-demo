@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { createToken, hashPassword, tokenDigest, tokenPattern, verifyPassword } from './crypto.js';
 import { createAuthStore } from './store.js';
+import { clientIp, createScryptLimiter } from './request-security.js';
 
 const cookieName = '__Host-dendro-session';
 const cookieOptions = 'Path=/; Secure; HttpOnly; SameSite=Strict';
@@ -38,13 +39,14 @@ function writeCookie(reply, token, seconds) {
   reply.header('Set-Cookie', `${cookieName}=${token}; ${cookieOptions}; Max-Age=${seconds}`);
 }
 
-export async function authRoutes(app, { pool, origin, messageAdapter, rateLimitSecret }) {
+export async function authRoutes(app, { pool, origin, messageAdapter, rateLimitSecret, trustLoopbackProxy = false }) {
   const auth = createAuthStore(pool);
+  const runScrypt = createScryptLimiter();
   const rateKey = (...parts) => createHmac('sha256', rateLimitSecret).update(JSON.stringify(parts)).digest();
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    if (request.method === 'POST' && request.headers.origin && request.headers.origin !== origin) {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.origin !== origin) {
       return reply.code(403).send({ error: 'invalid_origin' });
     }
   });
@@ -58,12 +60,21 @@ export async function authRoutes(app, { pool, origin, messageAdapter, rateLimitS
   });
 
   async function allowed(reply, request, action, ipLimit, contact, contactLimit) {
-    if (await auth.allowAttempt(rateKey(action, 'ip', request.ip), ipLimit, rateWindow) &&
+    const ip = clientIp(request.raw.socket.remoteAddress, request.headers['x-forwarded-for'], trustLoopbackProxy);
+    if (!ip) {
+      reply.code(400).send({ error: 'invalid_client_ip' });
+      return false;
+    }
+    if (await auth.allowAttempt(rateKey(action, 'ip', ip), ipLimit, rateWindow) &&
         (!contact || await auth.allowAttempt(rateKey(action, 'contact', contact.kind, contact.address), contactLimit, rateWindow))) {
       return true;
     }
     reply.header('Retry-After', String(rateWindow)).code(429).send({ error: 'rate_limited' });
     return false;
+  }
+
+  function busy(reply) {
+    return reply.header('Retry-After', '1').code(503).send({ error: 'auth_busy' });
   }
 
   app.post('/auth/register', { schema: bodySchema({ email: emailField }) }, async (request, reply) => {
@@ -91,7 +102,10 @@ export async function authRoutes(app, { pool, origin, messageAdapter, rateLimitS
     if (!await allowed(reply, request, 'verify', 20)) return reply;
 
     const digest = tokenDigest(token);
-    if (!await auth.hasPendingRegistration(digest) || !await auth.completeRegistration(digest, await hashPassword(password))) {
+    if (!await auth.hasPendingRegistration(digest)) return reply.code(400).send({ error: 'invalid_verification' });
+    const passwordHash = await runScrypt(() => hashPassword(password));
+    if (passwordHash === undefined) return busy(reply);
+    if (!await auth.completeRegistration(digest, passwordHash)) {
       return reply.code(400).send({ error: 'invalid_verification' });
     }
     return reply.code(204).send();
@@ -103,7 +117,9 @@ export async function authRoutes(app, { pool, origin, messageAdapter, rateLimitS
     if (!await allowed(reply, request, 'login', 30, contact, 5)) return reply;
 
     const account = await auth.findCredentials(contact);
-    if (!await verifyPassword(request.body.password, account?.password_hash) || !account) {
+    const valid = await runScrypt(() => verifyPassword(request.body.password, account?.password_hash));
+    if (valid === undefined) return busy(reply);
+    if (!valid || !account) {
       return reply.code(401).send(invalidCredentials);
     }
 
