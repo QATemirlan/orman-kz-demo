@@ -1,11 +1,14 @@
 import { createApp } from './app.js';
 import { readConfig, readTestAuthConfig } from './config.js';
+import { readTelegramConfig } from './integrations/telegram.js';
 import { createTestMessageAdapter } from './auth/messages.js';
 
 let config;
 let auth;
+let telegram;
 try {
   config = readConfig();
+  telegram = readTelegramConfig(process.env);
   const testAuth = readTestAuthConfig(process.env, config.host);
   if (testAuth) auth = { ...testAuth, messageAdapter: createTestMessageAdapter() };
 } catch (error) {
@@ -13,7 +16,7 @@ try {
   process.exit(1);
 }
 
-const app = createApp({ databaseUrl: config.databaseUrl, logger: true, auth, syntheticMedia: Boolean(auth) });
+const app = createApp({ databaseUrl: config.databaseUrl, logger: true, auth, syntheticMedia: Boolean(auth), telegram });
 
 try {
   await app.listen({ host: config.host, port: config.port });
