@@ -38,7 +38,7 @@ export function createApp({ databaseUrl, logger = false, auth, syntheticMedia = 
     if (syntheticMedia) app.register(mediaRoutes, { ...auth, pool, prefix: '/api/v1' });
   }
 
-  app.register(publicRequestRoutes, { pool, prefix: '/api/v1' });
+  app.register(publicRequestRoutes, { pool, useSessions: Boolean(auth), prefix: '/api/v1' });
   app.register(publicListingRoutes, { pool, prefix: '/api/v1' });
   app.register(catalogRoutes, { pool, prefix: '/api/v1' });
 
