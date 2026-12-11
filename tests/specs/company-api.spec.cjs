@@ -43,10 +43,14 @@ test.describe('company workspace in different browser sessions', () => {
       await form.getByLabel('Регион').selectOption('DEMO-ALA');
       await form.getByLabel('Покупатель', { exact: true }).check();
       await form.getByLabel('Поставщик', { exact: true }).check();
+      const invalid = await form.evaluate(element => [...element.elements]
+        .filter(field => field.validity && !field.validity.valid).map(field => field.name));
+      expect(invalid, 'invalid controls in the company form').toEqual([]);
       const response = page.waitForResponse(result => result.request().method() === 'POST' &&
-        result.url().endsWith('/api/v1/companies'));
+        result.url().endsWith('/api/v1/companies'), { timeout: 5000 }).catch(() => null);
       await form.getByRole('button', { name: 'Создать компанию' }).click();
       const result = await response;
+      expect(Boolean(result), await page.locator('[data-company-feedback]').innerText()).toBe(true);
       const body = await result.json().catch(() => ({}));
       expect(result.status(), body.error ?? 'company creation').toBe(201);
       await expect(page.getByRole('heading', { name: legalName, exact: true })).toBeVisible();
