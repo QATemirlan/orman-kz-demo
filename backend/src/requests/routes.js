@@ -85,7 +85,10 @@ export async function publicRequestRoutes(app, { pool, useSessions }) {
     const { rows: [result] } = await pool.query(`
       SELECT ${requestFields}, ${requestCategories}, permitted.allowed,
         CASE WHEN permitted.allowed THEN ARRAY(SELECT row_to_json(line_record) FROM (
-          SELECT ${itemFields} FROM dendro.published_purchase_request_items i
+          SELECT ${itemFields}, p.name_ru AS "plantNameRu", p.name_kk AS "plantNameKk", v.cultivar
+          FROM dendro.published_purchase_request_items i
+          LEFT JOIN dendro.public_plant_variants v ON v.id = i.variant_id
+          LEFT JOIN dendro.public_plants p ON p.id = v.plant_id
           WHERE i.request_id = q.id AND i.version = q.version ORDER BY i.line
         ) AS line_record) END AS items
       FROM dendro.published_purchase_requests q

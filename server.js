@@ -29,6 +29,13 @@ const companyRoutes = [
   [/^\/api\/v1\/companies$/, ['GET', 'POST']],
   [/^\/api\/v1\/reference\/regions$/, ['GET']],
   [/^\/api\/v1\/plants$/, ['GET']],
+  [/^\/api\/v1\/reference\/units$/, ['GET']],
+  [/^\/api\/v1\/requests$/, ['GET']],
+  [new RegExp('^/api/v1/requests/' + companyId + '$','i'), ['GET']],
+  [new RegExp('^/api/v1/requests/' + companyId + '/(submit|close)$','i'), ['POST']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/(requests|quotes)$','i'), ['GET', 'POST']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/requests/' + companyId + '/quotes$','i'), ['GET']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/quotes/' + companyId + '/withdraw$','i'), ['POST']],
   [new RegExp('^/api/v1/plants/' + companyId + '$','i'), ['GET']],
   [new RegExp('^/api/v1/companies/' + companyId + '/listings$','i'), ['GET', 'POST']],
   [new RegExp('^/api/v1/listings/' + companyId + '$','i'), ['PATCH']],
@@ -41,7 +48,7 @@ const companyRoutes = [
   [new RegExp('^/api/v1/companies/' + companyId + '/invitations/' + companyId + '$','i'), ['DELETE']],
   [new RegExp('^/api/v1/companies/' + companyId + '/review$','i'), ['GET', 'POST']],
 ];
-const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js', '/assets/dendro/company-api.js', '/assets/dendro/listing-api.js']);
+const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js', '/assets/dendro/company-api.js', '/assets/dendro/listing-api.js', '/assets/dendro/trading-api.js']);
 const assetTypes = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
