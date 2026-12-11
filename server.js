@@ -28,6 +28,11 @@ const companyId = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const companyRoutes = [
   [/^\/api\/v1\/companies$/, ['GET', 'POST']],
   [/^\/api\/v1\/reference\/regions$/, ['GET']],
+  [/^\/api\/v1\/plants$/, ['GET']],
+  [new RegExp('^/api/v1/plants/' + companyId + '$','i'), ['GET']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/listings$','i'), ['GET', 'POST']],
+  [new RegExp('^/api/v1/listings/' + companyId + '$','i'), ['PATCH']],
+  [new RegExp('^/api/v1/listings/' + companyId + '/(submit|archive)$','i'), ['POST']],
   [/^\/api\/v1\/company-invitations\/accept$/, ['POST']],
   [new RegExp('^/api/v1/companies/' + companyId + '$','i'), ['GET', 'PATCH']],
   [new RegExp('^/api/v1/companies/' + companyId + '/members$','i'), ['GET']],
@@ -35,7 +40,7 @@ const companyRoutes = [
   [new RegExp('^/api/v1/companies/' + companyId + '/invitations$','i'), ['POST']],
   [new RegExp('^/api/v1/companies/' + companyId + '/invitations/' + companyId + '$','i'), ['DELETE']],
 ];
-const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js', '/assets/dendro/company-api.js']);
+const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js', '/assets/dendro/company-api.js', '/assets/dendro/listing-api.js']);
 const assetTypes = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',

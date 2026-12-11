@@ -80,6 +80,7 @@ export async function readCompanyListings(pool, companyId, actor) {
   const { rows: [{ member, entries }] } = await pool.query(`
     SELECT EXISTS (SELECT 1 FROM dendro.company_members WHERE company_id = $1 AND user_id = $2 AND role IN ('owner', 'manager', 'supplier')) AS member,
       ARRAY(SELECT jsonb_build_object('id', l.id, 'version', v.version, 'variantId', v.variant_id,
+        'plantId', p.id, 'plantNameRu', p.name_ru, 'plantNameKk', p.name_kk, 'cultivar', pv.cultivar,
         'unitCode', v.unit_code, 'quantity', v.quantity::text, 'priceKzt', v.price_kzt::text,
         'regionCode', v.region_code, 'validUntil', v.valid_until, 'mediaId', v.media_id,
         'status', CASE WHEN l.archived_at IS NOT NULL THEN 'archived' ELSE coalesce(r.status, 'draft') END,
@@ -88,6 +89,8 @@ export async function readCompanyListings(pool, companyId, actor) {
       JOIN dendro.company_members m ON m.company_id = l.company_id AND m.user_id = $2 AND m.role IN ('owner', 'manager', 'supplier')
       JOIN LATERAL (SELECT * FROM dendro.listing_versions v WHERE v.listing_id = l.id ORDER BY v.version DESC LIMIT 1) v ON true
       LEFT JOIN dendro.listing_reviews r ON r.listing_id = v.listing_id AND r.version = v.version
+      LEFT JOIN dendro.public_plant_variants pv ON pv.id = v.variant_id
+      LEFT JOIN dendro.public_plants p ON p.id = pv.plant_id
       WHERE l.company_id = $1 ORDER BY l.id LIMIT 100) AS entries
   `, [companyId, actor]);
   return member ? { items: entries } : { error: 'not_found' };
