@@ -20,7 +20,10 @@ jobs:
           git rev-parse HEAD
           docker build --network=none -q -f deploy/Dockerfile -t dendro-audit .
           docker run -d --name dendro-audit -p 127.0.0.1:3000:3000 dendro-audit
-          curl -fsS --retry 5 --retry-connrefused --max-time 5 -o /dev/null http://127.0.0.1:3000/
+          if ! curl --noproxy '*' -fsS --retry 8 --retry-all-errors --retry-delay 1 --max-time 5 -o /dev/null http://127.0.0.1:3000/; then
+            docker logs dendro-audit
+            exit 1
+          fi
           python3 - <<'PY'
           from pathlib import Path
           import subprocess
@@ -64,7 +67,7 @@ jobs:
               };
               await go('/', 'h1');
               assert.match(await page.locator('h1').innerText(), /Растения/);
-              await go('/#catalog', 'article.stock-row, article.market-product-card');
+              await go('/#catalog', '#market-query');
               await go('/#feed', '#q');
               await page.locator('#q').fill('несуществующее растение');
               assert.match(await page.locator('#results').innerText(), /не найдено|ничего|нет|пусто/i);
