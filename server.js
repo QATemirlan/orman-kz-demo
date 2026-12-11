@@ -29,6 +29,8 @@ const companyRoutes = [
   [/^\/api\/v1\/companies$/, ['GET', 'POST']],
   [/^\/api\/v1\/reference\/regions$/, ['GET']],
   [/^\/api\/v1\/plants$/, ['GET']],
+  [/^\/api\/v1\/admin\/(company|listing|request)-reviews$/, ['GET']],
+  [new RegExp('^/api/v1/admin/(company|listing|request)-reviews/' + companyId + '/decision$','i'), ['POST']],
   [/^\/api\/v1\/reference\/units$/, ['GET']],
   [/^\/api\/v1\/requests$/, ['GET']],
   [new RegExp('^/api/v1/companies/' + companyId + '/conversations$','i'), ['GET', 'POST']],
@@ -49,7 +51,7 @@ const companyRoutes = [
   [new RegExp('^/api/v1/companies/' + companyId + '/invitations$','i'), ['POST']],
   [new RegExp('^/api/v1/companies/' + companyId + '/invitations/' + companyId + '$','i'), ['DELETE']],
 ];
-const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js', '/assets/dendro/company-api.js', '/assets/dendro/listing-api.js', '/assets/dendro/trading-api.js', '/assets/dendro/chat-api.js']);
+const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js', '/assets/dendro/company-api.js', '/assets/dendro/listing-api.js', '/assets/dendro/trading-api.js', '/assets/dendro/chat-api.js', '/assets/dendro/moderation-api.js']);
 const assetTypes = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
