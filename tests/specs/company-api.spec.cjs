@@ -86,6 +86,9 @@ test.describe('company workspace in different browser sessions', () => {
       expect((await mobile.request.get('/api/v1/companies/' + companyId)).status()).toBe(404);
       await b.reload();
       await expect(b.locator('[data-company-select] option')).toHaveText([otherLabel]);
+      const review = a.locator('[data-company-review]');
+      await review.getByRole('button', { name: 'Отправить профиль на проверку' }).click();
+      await expect(review).toContainText('Профиль на проверке');
     } finally {
       await Promise.all([desktop.close(), mobile.close()]);
     }
