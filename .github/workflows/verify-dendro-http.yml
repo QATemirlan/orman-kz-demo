@@ -11,6 +11,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Check public DNS and the domain on the origin
+        shell: bash
+        run: |
+          for type in A AAAA NS; do
+            printf 'Google DNS %s ' "$type"
+            curl -fsS --connect-timeout 5 --max-time 10 "https://dns.google/resolve?name=dendro.kz&type=$type" | jq -c '{status: .Status, answers: [.Answer[]? | {type, data}], authority: [.Authority[]? | {name, type, data}]}' || true
+          done
+          printf 'Cloudflare DNS A '
+          curl -fsS --connect-timeout 5 --max-time 10 -H 'Accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=dendro.kz&type=A' | jq -c '{status: .Status, answers: [.Answer[]? | {type, data}], authority: [.Authority[]? | {name, type, data}]}' || true
+          curl -sS --connect-timeout 5 --max-time 10 --resolve dendro.kz:80:94.156.122.43 -o /dev/null -w 'Forced origin HTTP %{http_code}\n' http://dendro.kz/ || true
+          curl -sS --connect-timeout 5 --max-time 10 --resolve dendro.kz:443:94.156.122.43 -o /dev/null -w 'Forced origin HTTPS %{http_code}\n' https://dendro.kz/ || true
       - name: Check public IP, domain and HTTPS
         shell: bash
         run: |
