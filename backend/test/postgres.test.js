@@ -6,6 +6,7 @@ import pg from 'pg';
 import { createApp } from '../src/app.js';
 import { readLocalDatabaseUrl } from '../src/config.js';
 import { migrate } from '../src/migrations.js';
+import { authScenarios } from '../test-support/auth-scenarios.js';
 
 const runFile = promisify(execFile);
 const migratorUrl = readLocalDatabaseUrl(process.env, 'MIGRATION_DATABASE_URL', ['dendro_ci']);
@@ -38,11 +39,11 @@ test('starts with an empty database and exercises migrations, readiness and data
 
   await t.test('serializes concurrent migration runners and becomes ready', async () => {
     const results = await Promise.all([migrate(migratorUrl.href), migrate(migratorUrl.href)]);
-    assert.deepEqual(results.map(list => list.length).sort(), [0, 1]);
+    assert.deepEqual(results.map(list => list.length).sort(), [0, 2]);
     assert.equal((await migrate(migratorUrl.href)).length, 0);
 
     const applied = await migrator.query('SELECT name FROM dendro_migrations.migrations');
-    assert.equal(applied.rowCount, 1);
+    assert.equal(applied.rowCount, 2);
 
     const ready = await app.inject(readyPath);
     assert.equal(ready.statusCode, 200);
@@ -112,6 +113,12 @@ test('starts with an empty database and exercises migrations, readiness and data
     }
     assert.equal((await app.inject(readyPath)).statusCode, 200);
   });
+
+  await t.test('authentication endpoints are absent unless an adapter is configured', async () => {
+    assert.equal((await app.inject('/api/v1/me')).statusCode, 404);
+  });
+
+  await authScenarios(t, appUrl.href, migrator);
 });
 
 test('reports unavailability without database details when PostgreSQL cannot be reached', async t => {
