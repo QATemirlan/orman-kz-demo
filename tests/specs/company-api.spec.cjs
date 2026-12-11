@@ -43,7 +43,12 @@ test.describe('company workspace in different browser sessions', () => {
       await form.getByLabel('Регион').selectOption('DEMO-ALA');
       await form.getByLabel('Покупатель', { exact: true }).check();
       await form.getByLabel('Поставщик', { exact: true }).check();
+      const response = page.waitForResponse(result => result.request().method() === 'POST' &&
+        result.url().endsWith('/api/v1/companies'), { timeout: 8000 });
       await form.getByRole('button', { name: 'Создать компанию' }).click();
+      const result = await response;
+      const body = await result.json().catch(() => ({}));
+      expect(result.status(), body.error ?? 'company creation').toBe(201);
       await expect(page.getByRole('heading', { name: legalName, exact: true })).toBeVisible();
     }
 

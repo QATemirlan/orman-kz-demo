@@ -77,19 +77,26 @@ export function renderCompanies(parent, lang, renderSupplier) {
   }
 
   function bind(form, work) {
-    form.onsubmit = async event => {
-      event.preventDefault();
-      const button = form.querySelector('[type=submit]');
-      if (button.disabled) return;
+    let pending = false;
+    const button = form.querySelector('[type=submit]');
+    async function submit() {
+      if (pending || !form.reportValidity()) return;
+      pending = true;
       button.disabled = true;
+      status.textContent = text.busy;
       try {
         await work(Object.fromEntries(new FormData(form)));
       } catch (error) {
         status.textContent = errorText(error);
       } finally {
+        pending = false;
         button.disabled = false;
       }
-    };
+    }
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      void submit();
+    });
   }
 
   function setRegionOptions(form, value) {
