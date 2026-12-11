@@ -88,7 +88,10 @@ export async function listQuotes(pool, companyId, actor, own, cursor, requestId)
   const scope = own ? 'q.company_id = $1' : 'r.company_id = $1 AND r.id = $5';
   const { rows: [result] } = await pool.query(`
     WITH permitted AS (
-      SELECT 1 FROM dendro.company_members a WHERE a.company_id = $1 AND a.user_id = $2 AND a.role = ANY($3)
+      SELECT 1 FROM dendro.company_members a
+      JOIN dendro.companies c ON c.id = a.company_id AND c.status = 'verified'
+      WHERE a.company_id = $1 AND a.user_id = $2 AND a.role = ANY($3)
+        AND ${own ? 'c.supplier' : 'c.buyer'}
         AND ($5::uuid IS NULL OR EXISTS (SELECT 1 FROM dendro.purchase_requests r WHERE r.id = $5 AND r.company_id = $1))
     )
     SELECT EXISTS (SELECT 1 FROM permitted) AS allowed,
