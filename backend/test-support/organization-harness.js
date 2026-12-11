@@ -2,17 +2,18 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { createTestMessageAdapter } from '../src/auth/messages.js';
 
-export function organizationHarness(t, databaseUrl, remoteAddress) {
+export function organizationHarness(t, databaseUrl, remoteAddress, { syntheticMedia = false } = {}) {
   const adapter = createTestMessageAdapter();
   const origin = 'https://dendro.test';
   const app = createApp({
     databaseUrl,
+    syntheticMedia,
     auth: { origin, messageAdapter: adapter, rateLimitSecret: 'isolated-organization-tests-only' },
   });
   t.after(() => app.close());
-  const request = (method, path, { cookie, payload, site = origin } = {}) => app.inject({
+  const request = (method, path, { cookie, payload, site = origin, headers } = {}) => app.inject({
     method, url: '/api/v1' + path, payload, remoteAddress,
-    headers: { ...(site !== null && { origin: site }), ...(cookie && { cookie }) },
+    headers: { ...(site !== null && { origin: site }), ...(cookie && { cookie }), ...headers },
   });
 
   async function login(email) {

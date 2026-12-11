@@ -3,6 +3,7 @@ import { createPool } from './database.js';
 import { authRoutes } from './auth/routes.js';
 import { organizationRoutes } from './organizations/routes.js';
 import { catalogRoutes } from './catalog/routes.js';
+import { mediaRoutes } from './media/routes.js';
 
 const readinessQuery = `
   SELECT
@@ -14,7 +15,7 @@ const readinessQuery = `
     (SELECT id FROM dendro.public_plant_variants LIMIT 1)
 `;
 
-export function createApp({ databaseUrl, logger = false, auth }) {
+export function createApp({ databaseUrl, logger = false, auth, syntheticMedia = false }) {
   const app = Fastify({
     logger,
     bodyLimit: 4096,
@@ -28,6 +29,7 @@ export function createApp({ databaseUrl, logger = false, auth }) {
   if (auth) {
     app.register(authRoutes, { ...auth, pool, prefix: '/api/v1' });
     app.register(organizationRoutes, { ...auth, pool, prefix: '/api/v1' });
+    if (syntheticMedia) app.register(mediaRoutes, { ...auth, pool, prefix: '/api/v1' });
   }
 
   app.register(catalogRoutes, { pool, prefix: '/api/v1' });

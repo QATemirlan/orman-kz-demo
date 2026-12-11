@@ -13,7 +13,7 @@ try {
   process.exit(1);
 }
 
-const app = createApp({ databaseUrl: config.databaseUrl, logger: true, auth });
+const app = createApp({ databaseUrl: config.databaseUrl, logger: true, auth, syntheticMedia: Boolean(auth) });
 
 try {
   await app.listen({ host: config.host, port: config.port });
