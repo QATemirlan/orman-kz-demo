@@ -1,4 +1,5 @@
 import { bodySchema, protectSessionRoutes, readSession, uuidField } from '../auth/http.js';
+import { registerListingModeration } from '../listings/routes.js';
 import { withTransaction } from '../database.js';
 
 const companySchema = { params: { type: 'object', required: ['companyId'], properties: { companyId: uuidField } } };
@@ -72,4 +73,5 @@ export async function moderationRoutes(app, { pool, origin }) {
     );
     return codes[result] ? reply.code(codes[result]).send({ error: result }) : { status: result };
   });
+  registerListingModeration(app, { pool });
 }
