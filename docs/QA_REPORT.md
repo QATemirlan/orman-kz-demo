@@ -68,3 +68,7 @@
 Независимое ревью и одобрение владельца зафиксированы перед объединением PR №11. На `main` 15 тестов прошли, VPS развернул `b0e36012e5b0e8cdcc505346de4d9cf3dcae1583` со статусом `Healthy`. Повторная внешняя проверка получила `200` для главной, демо и CSS по HTTPS на GitHub Pages и по HTTP на VPS. [PR №11](https://github.com/QATemirlan/orman-kz-demo/pull/11) · [Регрессия](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48844485279) · [Деплой](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48844485030) · [Внешняя проверка](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48841432645)
 
 Имя проверки GitHub — `demo-regression`, источник — GitHub Actions. Обязательность перед слиянием требует административного правила для `main`. В этой проверке правило не включено: GitHub вернул HTTP 403 на запрос настройки из подключённой интеграции. Следующий шаг — согласовать PLAN-002 и открыть PR DATA-001 с синтетическими данными.
+
+## PLAN-002 · Утверждение и уточнение объёма
+
+Независимая проверка и утверждение архитектуры подтверждены владельцем. Уточнены продуктовые требования и backlog. Изменения PR ограничены документацией. Поставка и проверки приложения отслеживаются отдельно в DATA-001. [PR №12](https://github.com/QATemirlan/orman-kz-demo/pull/12)

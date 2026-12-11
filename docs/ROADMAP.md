@@ -32,3 +32,7 @@
 11 декабря 2026 года постоянный HTTP и Chromium smoke прошёл в PR. После рассмотрения плана и PR с тестами эти проверки войдут в обычный цикл ревью. Следующий этап — согласование продукта и ограниченный первый PR backend/миграций. [PR №11](https://github.com/QATemirlan/orman-kz-demo/pull/11) · [GitHub Actions](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48842451242)
 
 PR №11 объединён после PR №10. Регрессионные тесты и автоматический деплой на merge-коммите прошли. Следующая задача — DATA-001 после утверждения A-01–A-04 в [PR №12](https://github.com/QATemirlan/orman-kz-demo/pull/12). [Регрессия](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48844485279) · [Деплой](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48844485030)
+
+## PLAN-002 · Уточнения владельца
+
+Архитектура DATA-001 утверждена. Первый срез выполняется в отдельном backend на синтетических данных. При следующих срезах предусматриваются вход по почте и телефону, справочники для всего Казахстана и русский и казахский языки. Telegram, ИИ и WhatsApp сохраняются как обязательные направления. Публичное демо и действующий VPS остаются в отдельном контуре. [PR №12](https://github.com/QATemirlan/orman-kz-demo/pull/12)

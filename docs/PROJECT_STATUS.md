@@ -39,3 +39,7 @@
 PR №10 с аудитом и адресом `dendro.kz.ci` уже в `main`. После него объединён PR №11. На merge-коммите `b0e36012e5b0e8cdcc505346de4d9cf3dcae1583` прошли 15 регрессионных тестов. VPS развернул этот SHA, контейнер получил `Healthy`. Публичный HTTPS на GitHub Pages и HTTP по IP VPS ответили `200` для главной, демо и CSS. [Регрессия](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48844485279) · [Автодеплой](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48844485030) · [Внешняя проверка](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48841432645)
 
 GitHub Actions запускает `demo-regression` на Pull Request в `main` и после обновления `main`. Обязательное требование проверки на стороне GitHub ещё не включено. Подключённая интеграция получает HTTP 403 на административные настройки защиты ветки.
+
+## PLAN-002 · Решения утверждены
+
+Владелец утвердил архитектуру DATA-001 и продуктовые направления D-01–D-07 с уточнениями. Учтены электронная почта и телефон, справочники всего Казахстана, русская и казахская локализация и обязательность Telegram, ИИ и WhatsApp. SMS-провайдер выбирается отдельно. [Решения](PRODUCT_REQUIREMENTS.md) · [План реализации](IMPLEMENTATION_PLAN.md) · [PR №12](https://github.com/QATemirlan/orman-kz-demo/pull/12)
