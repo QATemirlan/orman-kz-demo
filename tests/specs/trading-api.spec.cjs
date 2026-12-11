@@ -132,7 +132,12 @@ test.describe('buyer requests and supplier quotes in browser workspaces', () => 
         connection.onerror = () => reject(new Error('WebSocket did not connect'));
         connection.onmessage = event => {
           const payload = JSON.parse(event.data);
-          if (payload.type !== 'ack') { connection.close(); reject(new Error('Expected confirmation')); return; }
+          if (payload.type === 'message') return;
+          if (payload.type !== 'ack') {
+            connection.close();
+            reject(new Error('Expected confirmation, received ' + (payload.error ?? payload.type)));
+            return;
+          }
           received.push(payload.message.sequence);
           if (received.length === 1) connection.send(input);
           else { connection.close(); resolve(received); }

@@ -69,8 +69,8 @@ export function installChatSockets(app, { pool, origin, rateLimitSecret }) {
         const result = await appendMessage(pool, client.id, client.company, client.actor, input);
         if (result.error === 'not_found') { socket.close(1008, 'access_revoked'); return; }
         if (result.error) return send(socket, { type: 'error', error: result.error, clientId: input.clientId });
-        send(socket, { type: 'ack', message: result.message });
         if (!result.replay) await publish(socket, result.message);
+        send(socket, { type: 'ack', message: result.message });
       } catch {
         send(socket, { type: 'error', error: 'unavailable', clientId: input.clientId });
       } finally {
