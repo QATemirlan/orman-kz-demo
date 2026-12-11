@@ -102,7 +102,9 @@ export function registerBuyerRequests(app, { pool }) {
   app.get('/companies/:companyId/requests', { schema: companyParams }, async (request, reply) => {
     const { rows: [result] } = await pool.query(`
       SELECT EXISTS (
-        SELECT 1 FROM dendro.company_members a WHERE a.company_id = $1 AND a.user_id = $2 AND a.role = ANY($3)
+        SELECT 1 FROM dendro.company_members a
+        JOIN dendro.companies c ON c.id = a.company_id AND c.buyer AND c.status = 'verified'
+        WHERE a.company_id = $1 AND a.user_id = $2 AND a.role = ANY($3)
       ) AS member, ARRAY(
         SELECT jsonb_build_object('id', q.id, 'title', v.title, 'version', v.version, 'reason', r.reason,
           'allowPartial', v.allow_partial, 'regionCode', v.region_code, 'requiredBy', v.required_by,
@@ -111,6 +113,7 @@ export function registerBuyerRequests(app, { pool }) {
           ) AS line_record),
           'status', CASE WHEN q.closed_at IS NOT NULL THEN 'closed' ELSE coalesce(r.status, 'draft') END)
         FROM dendro.purchase_requests q
+        JOIN dendro.companies c ON c.id = q.company_id AND c.buyer AND c.status = 'verified'
         JOIN dendro.company_members m ON m.company_id = q.company_id AND m.user_id = $2 AND m.role = ANY($3)
         JOIN LATERAL (SELECT * FROM dendro.purchase_request_versions v WHERE v.request_id = q.id ORDER BY v.version DESC LIMIT 1) v ON true
         LEFT JOIN dendro.purchase_request_reviews r ON r.request_id = q.id AND r.version = v.version
