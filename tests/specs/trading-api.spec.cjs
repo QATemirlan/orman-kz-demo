@@ -110,6 +110,8 @@ test.describe('complete platform workflow in isolated workspaces', () => {
       await guest.reload();
       await expect(html).toHaveAttribute('data-theme', 'dark');
 
+      await expect(supplier.locator('html')).toHaveAttribute('data-theme', 'light');
+      expect(await supplier.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(supplier.viewportSize().width);
       await supplier.locator('#market-menu summary').click();
       await supplier.locator('#theme').click();
       await expect(supplier.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -153,6 +155,8 @@ test.describe('complete platform workflow in isolated workspaces', () => {
         ['categoryCodes', 'id', 'regionCode', 'requiredBy', 'title']);
       const available = await supplierContext.request.get('/api/v1/requests/' + subject.id);
       expect((await available.json()).request.items).toHaveLength(2);
+      expect((await supplierContext.request.get('/api/v1/companies/' + buyerId + '/requests')).status()).toBe(404);
+      expect((await buyerContext.request.get('/api/v1/companies/' + supplierId + '/listings')).status()).toBe(404);
 
       await supplier.reload();
       await supplier.locator('[data-request-for-quote]').selectOption(subject.id);

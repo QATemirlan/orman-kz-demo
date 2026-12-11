@@ -180,6 +180,18 @@ Playwright тестирует отправку текста через WSS ме�
 
 Сквозная проверка использует тестовые HTTP webhook и Chromium с синтетической MFA-сессией. Покрывает неверный секрет, посторонний канал, повтор доставки, редакции вне порядка, гостевой отказ и ручную отметку с причиной. Фактический результат связан с CI PR.
 
+## REQ-003 · Видимость сметы заявки
+
+Сценарии REQ-003 проверяют гостевую карточку, закрытые строки для зарегистрированного постороннего и компании-черновика, просмотр сметы владельцем и проверенным поставщиком и отказ кэширования персонализированных ответов. Итог привязан к CI PR.
+
+Финальная проверка REQ-003 повторно использует сессию сотрудника после смены роли, приостановки двух компаний, истечения сессии и отзыва членства. Проверяются публичная карточка и список, частная смета, КП и очередь модерации. Закрытые списки заявки и КП учитывают текущую верификацию организации.
+
+## Стабилизация синтетического контура
+
+Повторные проверки при переносе PR на `main` прошли в [№34](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48870093218), [№26](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48870584549), [№27](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48870959141), [№28](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48871397374), [№29](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48871816473), [№30](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48872405476), [№31](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48872832323), [№32](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48873366571). Результаты Telegram проверяются на точном коммите PR №33. Единая браузерная проверка и операторский план ведутся отдельно в QA-002.
+
 ## QA-002 · Сквозная проверка и операторская приёмка
 
 Сквозной сценарий использует реальные HTTPS, PostgreSQL, desktop и мобильный браузерный профиль. Компании, предложение и заявку одобряет отдельный браузер модератора. Проверки включают приватность, публикацию, обе темы, ширину экрана, доставку и историю WSS. Результаты находятся в CI PR. Синтетическая операторская сессия отделена от рабочей реализации MFA.
+
+Повторные интеграционные проверки принятых PR на базе `main` прошли. [№34](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48870093218), [№26](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48870584549), [№27](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48870959141), [№28](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48871397374), [№29](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48871816473), [№30](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48872405476), [№31](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48872832323), [№32](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48873366571), [№33](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48873736315). Сквозной сценарий отдельно выявил горизонтальное переполнение синтетического кабинета на ширине 412 CSS-пикселей. Ограничения размеров добавлены только в контейнер кабинета. Фактическая проверка обеих тем и доступа к сметам приведена в CI этого PR.

@@ -51,6 +51,7 @@ jobs:
           npm --prefix tests test -- staging.spec.cjs
           ps -o rss= -p "$stage_pid" | awk '{ printf "Combined Node RSS: %d KiB\n", $1 }'
           docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' dendro-stage-database-1
+          docker exec dendro-stage-database-1 du -sm /var/lib/postgresql
       - name: Verify backup recovery into a second synthetic database
         run: |
           compose=(docker compose --project-name dendro-stage --env-file "$DENDRO_STAGE_STATE/database.env" -f staging/compose.yaml)

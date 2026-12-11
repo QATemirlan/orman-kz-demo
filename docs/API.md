@@ -101,3 +101,7 @@
 ## INT-001 и INT-002 · Входящие публикации Telegram
 
 После явной настройки Telegram webhook доступен как `POST /api/v1/integrations/telegram/webhook`. Очередь проверяется в `GET /api/v1/admin/telegram-reviews` по MFA-сессии. `POST /api/v1/admin/telegram-reviews/{id}/decision` принимает `note` и сохраняет завершение ручного просмотра одной ревизии.
+
+## REQ-003 · Видимость сметы заявки
+
+D-02 ограничивает `GET /api/v1/requests` и `/requests/{id}` для гостя набором `id`, `title`, `regionCode`, `requiredBy`, `categoryCodes`. Полная смета доступна покупателю в авторизованной компании и проверенному поставщику с правом ответа. Персонализированная выдача помечается `Cache-Control: no-store`.
