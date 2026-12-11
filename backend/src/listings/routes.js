@@ -101,9 +101,14 @@ export function registerListingModeration(app, { pool }) {
       SELECT a.id, ARRAY(
         SELECT jsonb_build_object('id', r.listing_id, 'version', r.version, 'submittedAt', r.submitted_at,
           'companyId', l.company_id, 'variantId', v.variant_id, 'quantity', v.quantity::text,
+          'companyName', c.legal_name, 'plantNameRu', p.name_ru, 'plantNameKk', p.name_kk, 'cultivar', variant.cultivar,
+          'regionCode', v.region_code,
           'unitCode', v.unit_code, 'priceKzt', v.price_kzt::text, 'validUntil', v.valid_until, 'mediaId', v.media_id)
         FROM dendro.listing_reviews r JOIN dendro.listings l ON l.id = r.listing_id
         JOIN dendro.listing_versions v ON v.listing_id = r.listing_id AND v.version = r.version
+        JOIN dendro.companies c ON c.id = l.company_id
+        LEFT JOIN dendro.public_plant_variants variant ON variant.id = v.variant_id
+        LEFT JOIN dendro.public_plants p ON p.id = variant.plant_id
         WHERE a.id IS NOT NULL AND r.status = 'pending' AND l.archived_at IS NULL AND NOT EXISTS (
           SELECT 1 FROM dendro.company_members m WHERE m.company_id = l.company_id AND m.user_id = a.id
         ) ORDER BY r.submitted_at, r.listing_id LIMIT 100
