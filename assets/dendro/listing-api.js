@@ -179,7 +179,7 @@ export function renderListings(parent, company, regions, lang) {
 
   form.elements.plantId.onchange = showVariants;
   cancel.onclick = () => { resetForm(); showVariants(); };
-  form.onsubmit = async event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
     if (saving) return;
     const input = Object.fromEntries(new FormData(form));
@@ -202,7 +202,7 @@ export function renderListings(parent, company, regions, lang) {
       saving = false;
       showVariants();
     }
-  };
+  });
 
   Promise.resolve().then(async () => {
     const plants = await catalogPlants();
