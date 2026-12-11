@@ -1,0 +1,57 @@
+name: Deploy Dendro demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dendro-demo-vps
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Build and smoke-test the exact revision
+        shell: bash
+        run: |
+          git init .
+          git fetch --depth=1 --no-tags https://github.com/QATemirlan/orman-kz-demo.git "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker build --network=none --file deploy/Dockerfile --tag "dendro-demo:$GITHUB_SHA" .
+          export DENDRO_REVISION="$GITHUB_SHA"
+          docker compose -f deploy/compose.yaml up -d --wait --wait-timeout 60
+          curl --noproxy '*' --fail-early -fsS --max-time 10 http://127.0.0.1:3000/ http://127.0.0.1:3000/demo/ http://127.0.0.1:3000/assets/dendro/components.css >/dev/null
+
+  deploy:
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: vps-demo
+    steps:
+      - name: Release over restricted SSH
+        env:
+          DENDRO_SSH_HOST: ${{ vars.DENDRO_SSH_HOST }}
+          DENDRO_SSH_KEY: ${{ secrets.DENDRO_SSH_KEY }}
+          DENDRO_KNOWN_HOSTS: ${{ vars.DENDRO_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          test -n "$DENDRO_SSH_HOST"
+          test -n "$DENDRO_SSH_KEY"
+          test -n "$DENDRO_KNOWN_HOSTS"
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$DENDRO_SSH_KEY" > "$ssh_dir/key"
+          unset DENDRO_SSH_KEY
+          printf '%s\n' "$DENDRO_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh -F /dev/null -T -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o ConnectTimeout=10 \
+            -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -i "$ssh_dir/key" "dendro-ci@$DENDRO_SSH_HOST" "deploy $GITHUB_SHA"

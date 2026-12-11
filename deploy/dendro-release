@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+state_dir=/var/lib/dendro-demo
+deploy_dir=/etc/dendro-demo
+repo_dir=$state_dir/repository.git
+repo_url=https://github.com/QATemirlan/orman-kz-demo.git
+
+if [[ $# -ne 1 || ! $1 =~ ^[0-9a-f]{40}$ ]]; then
+    echo 'Expected a full Git commit SHA.' >&2
+    exit 2
+fi
+requested_revision=$1
+
+install -d -m 0700 "$state_dir"
+exec 9>"$state_dir/deploy.lock"
+flock 9
+
+if [[ ! -d $repo_dir ]]; then
+    git init --bare "$repo_dir"
+fi
+git --git-dir="$repo_dir" fetch --depth=1 --no-tags "$repo_url" refs/heads/main
+main_revision=$(git --git-dir="$repo_dir" rev-parse FETCH_HEAD)
+if [[ $requested_revision != "$main_revision" ]]; then
+    echo 'Deployment skipped because the requested commit is no longer the tip of main.'
+    exit 0
+fi
+
+previous_revision=
+if [[ -f $state_dir/current ]]; then
+    read -r previous_revision < "$state_dir/current"
+    [[ $previous_revision =~ ^[0-9a-f]{40}$ ]]
+fi
+
+build_dir=$(mktemp -d "$state_dir/build.XXXXXXXX")
+trap 'rm -rf -- "$build_dir"' EXIT
+git --git-dir="$repo_dir" archive "$requested_revision" \
+    package.json package-lock.json server.js index.html demo/index.html assets/dendro |
+    tar -x -C "$build_dir"
+
+docker build --network=none --file "$deploy_dir/Dockerfile" \
+    --tag "dendro-demo:$requested_revision" "$build_dir"
+
+compose() {
+    local revision=$1
+    shift
+    DENDRO_REVISION=$revision docker compose --project-directory "$deploy_dir" \
+        --file "$deploy_dir/compose.yaml" "$@"
+}
+
+if compose "$requested_revision" up -d --wait --wait-timeout 60 &&
+    curl --noproxy '*' --fail-early -fsS --max-time 10 -H 'Host: 94.156.122.43' \
+        http://127.0.0.1/ http://127.0.0.1/demo/ \
+        http://127.0.0.1/assets/dendro/components.css >/dev/null; then
+    printf '%s\n' "$requested_revision" > "$state_dir/current.next"
+    mv -f "$state_dir/current.next" "$state_dir/current"
+    echo "Deployed $requested_revision."
+    exit 0
+fi
+
+if [[ -n $previous_revision && $previous_revision != "$requested_revision" ]]; then
+    echo "Health check failed. Restoring $previous_revision." >&2
+    compose "$previous_revision" up -d --wait --wait-timeout 60
+elif [[ -z $previous_revision ]]; then
+    compose "$requested_revision" stop
+fi
+exit 1
