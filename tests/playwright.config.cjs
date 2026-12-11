@@ -16,7 +16,10 @@ module.exports = defineConfig({
   webServer: {
     command: 'node server.js',
     cwd: path.resolve(__dirname, '..'),
-    env: { PORT: String(port) },
+    env: {
+      PORT: String(port),
+      ...(process.env.DENDRO_CATALOG_API_PORT && { DENDRO_CATALOG_API_PORT: process.env.DENDRO_CATALOG_API_PORT }),
+    },
     url: baseURL,
     reuseExistingServer: false,
   },

@@ -5,11 +5,21 @@ on:
     branches: [main, 'feat/**']
     paths:
       - backend/**
+      - index.html
+      - server.js
+      - assets/dendro/catalog-api.js
+      - tests/specs/catalog-api.spec.cjs
+      - tests/playwright.config.cjs
       - .github/workflows/backend-ci.yml
   push:
     branches: [main]
     paths:
       - backend/**
+      - index.html
+      - server.js
+      - assets/dendro/catalog-api.js
+      - tests/specs/catalog-api.spec.cjs
+      - tests/playwright.config.cjs
       - .github/workflows/backend-ci.yml
 
 permissions:
@@ -18,7 +28,7 @@ permissions:
 jobs:
   backend-integration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     services:
       postgres:
         image: postgres:18.7-bookworm
@@ -52,3 +62,21 @@ jobs:
         env:
           DATABASE_URL: postgresql://dendro_app:local-ci-app@127.0.0.1:${{ job.services.postgres.ports[5432] }}/dendro_ci
           MIGRATION_DATABASE_URL: postgresql://dendro_migrator:local-ci-migrator@127.0.0.1:${{ job.services.postgres.ports[5432] }}/dendro_ci
+      - run: npm ci
+        working-directory: tests
+      - run: npm exec -- playwright install --with-deps chromium
+        working-directory: tests
+      - name: Verify API catalog in Chromium against PostgreSQL
+        env:
+          DATABASE_URL: postgresql://dendro_app:local-ci-app@127.0.0.1:${{ job.services.postgres.ports[5432] }}/dendro_ci
+          MIGRATION_DATABASE_URL: postgresql://dendro_migrator:local-ci-migrator@127.0.0.1:${{ job.services.postgres.ports[5432] }}/dendro_ci
+          DENDRO_CATALOG_API_PORT: '4174'
+        run: |
+          node scripts/seed-demo.js
+          node scripts/seed-catalog-preview.js
+          PORT="$DENDRO_CATALOG_API_PORT" node src/server.js &
+          backend_pid=$!
+          trap 'kill "$backend_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 \
+            "http://127.0.0.1:$DENDRO_CATALOG_API_PORT/api/v1/health/ready"
+          npm --prefix ../tests test -- catalog-api.spec.cjs

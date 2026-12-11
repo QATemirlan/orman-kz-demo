@@ -220,11 +220,18 @@ const select=(title,name,options)=>`<label>${title}<select name="${name}">${opti
 const panel=text=>`<div class="panel empty muted">${text}</div>`;
 const crumb=text=>`<div class="crumb">Dendro.kz <span>›</span> <b>${text}</b></div>`;
 const heading=(title,text)=>crumb(title)+`<div class="pagehead"><h1>${title}</h1><p class="muted">${text}</p></div>`;
+const catalogPreviewRequested = new URLSearchParams(location.search).get('catalog') === 'api';
+let catalogPreview, catalogPreviewFailed = false;
 let db,token=sessionStorage.ormanToken,page='feed',view=null,timer;
 let query='',city='',group='',sort='new',route='';
 const getLot=id=>db.lots.find(l=>l.id===id);
 function notify(s){$('#toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3500)}
-async function api(op,data){if(globalThis.ormanBrowserAPI)return globalThis.ormanBrowserAPI(op,data,token);const res=await fetch('/api/'+op,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+(token||''),...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined});const val=await res.json();if(!res.ok)throw Object.assign(new Error(val.error),{status:res.status});return val}
+async function api(op,data){if(globalThis.ormanBrowserAPI){
+  const state=globalThis.ormanBrowserAPI(op,data,token);
+  return op==='state' && catalogPreview
+    ? {...state,nurseries:catalogPreview.nurseries,people:{...state.people,...catalogPreview.people}}
+    : state;
+}const res=await fetch('/api/'+op,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+(token||''),...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined});const val=await res.json();if(!res.ok)throw Object.assign(new Error(val.error),{status:res.status});return val}
 async function login(profile){token=(await api('demo',{profile})).token;sessionStorage.ormanToken=token;sessionStorage.ormanProfile=profile;db=await api('state')}
 function theme(){const dark=document.documentElement.dataset.theme==='dark';$('#theme').innerHTML=icon(dark?'sun':'moon')+(dark?'Светлая тема':'Тёмная тема');$('#theme').title=dark?'Светлая тема':'Тёмная тема'}
 document.documentElement.dataset.theme=localStorage.ormanTheme||'light';theme();$('#theme').onclick=()=>{localStorage.ormanTheme=document.documentElement.dataset.theme=document.documentElement.dataset.theme==='light'?'dark':'light';theme()};
@@ -414,8 +421,8 @@ function homeRequest(lot) {
 }
 
 function homeProduct({plant,nursery}) {
-  const category = marketCategories.find(([name]) => name === plant.group);
-  const sample = samplePhotos.get(plant.name);
+  const category = marketCategories.find(([name,key]) => name === plant.group || key === plant.categoryKey);
+  const sample = catalogPreview ? undefined : samplePhotos.get(plant.name);
   const picture = sample ? 'demo-products/'+sample : category ? 'categories/'+category[1] : '';
   const uploaded = plantPhoto(plant);
   const detail = link('nursery/'+nursery.id,esc(plant.name),'market-product-title');
@@ -428,9 +435,9 @@ function homeProduct({plant,nursery}) {
     ${productBookmark({plant,nursery})}
     <div class="market-product-body">
       <h3>${detail}</h3><p class="market-product-spec">${esc(plant.spec)}</p>
-      <p class="market-product-price">${money(plant.price)} <small>/ шт.</small></p>
+      <p class="market-product-price">${money(plant.price)} <small>/ ${esc(plant.unit || 'шт.')}</small></p>
       <p class="market-product-location">${marketIcon('pin')}${esc(nursery.city)}</p>
-      <p class="market-product-stock">${marketIcon('check-circle')}В наличии ${plant.qty} шт.</p>
+      <p class="market-product-stock">${marketIcon('check-circle')}В наличии ${plant.qty} ${esc(plant.unit || 'шт.')}</p>
       ${btn('newlot','Запросить поставку',plant.name,'d-btn d-btn--secondary market-request-product')}
     </div>
   </article>`;
@@ -561,21 +568,25 @@ function sectionBanner(kind,title,subtitle,section=title,extra='') {
 
 function directory(nurs) {
   const nurseries = db.nurseries.filter(nursery => inRegion(nursery.city,regionFilter));
-  const belongs = plant => !catalogGroup || plant.group === catalogGroup;
+  const key = marketCategories.find(([name]) => name === catalogGroup)?.[1];
+  const belongs = plant => !catalogGroup || plant.group === catalogGroup || (key && plant.categoryKey === key);
   const visibleNurseries = nurseries.filter(nursery =>
     (!catalogGroup || nursery.stock.some(belongs)) &&
     (!catalogSearch || matchesSearch([db.people[nursery.id],nursery.city,nursery.specialty].join(' ')) ||
-      nursery.stock.some(plant => matchesSearch(plant.name+' '+plant.spec))));
+      nursery.stock.some(plant => matchesSearch([plant.name,plant.spec,plant.searchable].join(' ')))));
   const visiblePlants = entriesFor(visibleNurseries).filter(({plant,nursery}) =>
-    belongs(plant) && matchesSearch([plant.name,plant.spec,plant.group,db.people[nursery.id],nursery.city].join(' ')))
+    belongs(plant) && matchesSearch([plant.name,plant.spec,plant.group,plant.searchable,db.people[nursery.id],nursery.city].join(' ')))
     .sort(compareCatalogPlants);
   const cards = nurs ? visibleNurseries.map(n => `<article class="panel">
-    <div class="eyebrow">Демопитомник · ${esc(n.city)}</div><h3>${esc(db.people[n.id])}</h3>
+    <div class="eyebrow">${catalogPreview ? 'Поставщик' : 'Демопитомник'} · ${esc(n.city)}</div><h3>${esc(db.people[n.id])}</h3>
     <p>${esc(n.specialty)}</p><p class="hint">${n.stock.length} поз. в ассортименте</p>
     ${link('nursery/'+n.id,'Открыть питомник →')}</article>`)
     : visiblePlants.map(entry => catalogView==='grid' ? homeProduct(entry) : plantCard(entry.plant,entry.nursery,true,true));
-  const empty = nurs ? 'Подходящих питомников нет.' : 'Подходящих растений пока нет.';
-  main.innerHTML = sectionBanner('catalog','Каталог','Питомники Казахстана и их оптовый ассортимент · демоданные')+`
+  const empty = catalogPreviewFailed ? 'Каталог временно недоступен. Обновите страницу.'
+    : nurs ? 'Подходящих питомников нет.' : 'Подходящих растений пока нет.';
+  main.innerHTML = sectionBanner('catalog','Каталог',catalogPreview
+    ? 'Оптовый ассортимент · тестовый каталог API'
+    : 'Питомники Казахстана и их оптовый ассортимент · демоданные')+`
     ${catalogControls(nurs)}
     ${marketDirectoryFilters()}
     <div class="pagegrid directory directory--${catalogView}${nurs ? ' directory--nurseries' : ''}">${cards.join('') || panel(empty)}</div>`;
@@ -657,13 +668,13 @@ function lotPage(id){const l=getLot(id);if(!l){main.innerHTML=panel('Закуп�
   <div class="sectiontitle"><h2>Предложения поставщиков</h2></div><p class="hint">КП — ответ на эту закупку. Наличие по прайсу ещё нужно подтвердить.</p><div class="chips">${btn('tab','Есть в питомниках · '+matches.length,'stock','chip '+(offerTab==='stock'?'on':''))}${btn('tab',(own?'Полученные КП':'Мои КП')+' · '+offers.length,'quotes','chip '+(offerTab==='quotes'?'on':''))}</div><div class="suppliers">${offerTab==='stock'?matches.map(({n,lines})=>supplierCard(l,n.id,lines)).join('')||panel('Точных совпадений по сорту и размеру пока нет.'):offers.map(o=>supplierCard(l,o.seller,offerLines(o),o.delivery)).join('')||panel('Предложений пока нет.')}</div></div>
   <aside class="quote-box"><div class="eyebrow">${own?'Кабинет закупщика':'Для питомников'}</div><h2>${own?'Ваша закупка':'Предложить цену'}</h2><p>${own?'Сравнивайте КП по строкам и уточняйте условия в чате.':'Можно предложить всю смету или только растения, которые есть в наличии.'}</p><p><strong>${items.length} поз. · ${quantity} шт.</strong><br>${esc(l.city)} · до ${fmt(l.date)}</p>${own?btn('tab','Посмотреть КП','quotes','primary'):btn('offer','Предложить цену / отправить КП',id,'primary')+btn('chat','Задать вопрос покупателю',id,'',db.me)}${btn('route','Найти догруз',l.city,'quiet')}</aside></div>`;
 }
-function nurseryPage(id){const n=db.nurseries.find(x=>x.id===id);if(!n){main.innerHTML=panel('Питомник не найден. '+link('nurseries','К каталогу'));return}main.innerHTML=`<div class="crumb">${link('nurseries','Питомники')} › ${esc(n.city)}</div><section class="hero"><img class="branch" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MjAgMjI1IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxwYXRoIGlkPSJuZWVkbGUiIGQ9Ik0wIDBRLTktMTctMzAtMzBNMCAwUS0zLTE4LTE1LTM5TTAgMFEyLTIxLTItNDBNMCAwUTktMTUgMTQtMzNNMCAwUTE0LTEwIDIzLTIyIi8+CiAgICA8ZyBpZD0ic3ByaWciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTAgODBRMjIgNDQgMjggMCIgc3Ryb2tlLXdpZHRoPSIyIi8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSI3IiB5PSI2NiIvPjx1c2UgaHJlZj0iI25lZWRsZSIgeD0iMTMiIHk9IjU0Ii8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSIxOCIgeT0iNDIiLz48dXNlIGhyZWY9IiNuZWVkbGUiIHg9IjIzIiB5PSIyOCIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYgMTQpIHNjYWxlKC44KSIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjggMykgc2NhbGUoLjYpIi8+PC9nPgogICAgPHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSIyMyIgaGVpZ2h0PSIyMyIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9Ii44IiBmaWxsPSIjYzhlYWI3Ii8+PC9wYXR0ZXJuPgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iNDIwIiBoZWlnaHQ9IjIyNSIgZmlsbD0idXJsKCNncmlkKSIgb3BhY2l0eT0iLjMiLz48ZyBzdHJva2U9IiNjM2RmYWUiIG9wYWNpdHk9Ii43MiIgc3Ryb2tlLXdpZHRoPSIxLjEiPjxwYXRoIGQ9Ik00NDcgMjQzUTMyMCAxNDMgMTEyIDQ5IiBzdHJva2Utd2lkdGg9IjMiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzY0IDg2KSByb3RhdGUoLTgpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI5NiA0Nikgcm90YXRlKDEpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIwMiAyMikgcm90YXRlKC0xMykgc2NhbGUoMS4xMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTMxIDEyKSByb3RhdGUoLTM2KSBzY2FsZSguNykiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYwIDIxOCkgcm90YXRlKC0xMTQpIHNjYWxlKDEuMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTc5IDE2MCkgcm90YXRlKC0xMDUpIHNjYWxlKC45OCkiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTE5IDEwOSkgcm90YXRlKC05NCkgc2NhbGUoLjc1KSIvPjx1c2UgaHJlZj0iI3NwcmlnIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg4MSAzNikgcm90YXRlKC01OCkgc2NhbGUoLjU1KSIvPjwvZz4KPC9zdmc+Cg==" alt=""><div class="eyebrow"><i></i> Демопитомник · ${esc(n.city)}</div><h1>${esc(db.people[n.id])}</h1><p>${esc(n.specialty)}</p>${btn('copy','Скопировать ссылку','','share')}</section><div class="sectiontitle"><h2>Оптовый ассортимент</h2></div><div class="pagegrid">${n.stock.map(s=>plantCard(s,n,false)).join('')}</div>`}
+function nurseryPage(id){const n=db.nurseries.find(x=>x.id===id);if(!n){main.innerHTML=panel('Питомник не найден. '+link('nurseries','К каталогу'));return}main.innerHTML=`<div class="crumb">${link('nurseries','Питомники')} › ${esc(n.city)}</div><section class="hero"><img class="branch" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MjAgMjI1IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxwYXRoIGlkPSJuZWVkbGUiIGQ9Ik0wIDBRLTktMTctMzAtMzBNMCAwUS0zLTE4LTE1LTM5TTAgMFEyLTIxLTItNDBNMCAwUTktMTUgMTQtMzNNMCAwUTE0LTEwIDIzLTIyIi8+CiAgICA8ZyBpZD0ic3ByaWciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTAgODBRMjIgNDQgMjggMCIgc3Ryb2tlLXdpZHRoPSIyIi8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSI3IiB5PSI2NiIvPjx1c2UgaHJlZj0iI25lZWRsZSIgeD0iMTMiIHk9IjU0Ii8+PHVzZSBocmVmPSIjbmVlZGxlIiB4PSIxOCIgeT0iNDIiLz48dXNlIGhyZWY9IiNuZWVkbGUiIHg9IjIzIiB5PSIyOCIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYgMTQpIHNjYWxlKC44KSIvPjx1c2UgaHJlZj0iI25lZWRsZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjggMykgc2NhbGUoLjYpIi8+PC9nPgogICAgPHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSIyMyIgaGVpZ2h0PSIyMyIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9Ii44IiBmaWxsPSIjYzhlYWI3Ii8+PC9wYXR0ZXJuPgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iNDIwIiBoZWlnaHQ9IjIyNSIgZmlsbD0idXJsKCNncmlkKSIgb3BhY2l0eT0iLjMiLz48ZyBzdHJva2U9IiNjM2RmYWUiIG9wYWNpdHk9Ii43MiIgc3Ryb2tlLXdpZHRoPSIxLjEiPjxwYXRoIGQ9Ik00NDcgMjQzUTMyMCAxNDMgMTEyIDQ5IiBzdHJva2Utd2lkdGg9IjMiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzY0IDg2KSByb3RhdGUoLTgpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI5NiA0Nikgcm90YXRlKDEpIHNjYWxlKDEuMjMpIi8+PHVzZSBocmVmPSIjc3ByaWciIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIwMiAyMikgcm90YXRlKC0xMykgc2NhbGUoMS4xMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTMxIDEyKSByb3RhdGUoLTM2KSBzY2FsZSguNykiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYwIDIxOCkgcm90YXRlKC0xMTQpIHNjYWxlKDEuMikiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTc5IDE2MCkgcm90YXRlKC0xMDUpIHNjYWxlKC45OCkiLz48dXNlIGhyZWY9IiNzcHJpZyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTE5IDEwOSkgcm90YXRlKC05NCkgc2NhbGUoLjc1KSIvPjx1c2UgaHJlZj0iI3NwcmlnIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg4MSAzNikgcm90YXRlKC01OCkgc2NhbGUoLjU1KSIvPjwvZz4KPC9zdmc+Cg==" alt=""><div class="eyebrow"><i></i> ${catalogPreview ? 'Поставщик' : 'Демопитомник'} · ${esc(n.city)}</div><h1>${esc(db.people[n.id])}</h1><p>${esc(n.specialty)}</p>${btn('copy','Скопировать ссылку','','share')}</section><div class="sectiontitle"><h2>Оптовый ассортимент</h2></div><div class="pagegrid">${n.stock.map(s=>plantCard(s,n,false)).join('')}</div>`}
 function plantCard(s,n,withLink=true,withBookmark=false){
   const photo = plantPhoto(s);
   return `<article class="panel stock-row${photo?' stock-row--photo':''}">
     ${photo || `<span class="plant">${icon(s.group==='Хвойные'?'tree':'leaf')}</span>`}
-    <h3>${esc(s.name)}</h3><p class="hint">${s.spec ? esc(s.spec)+' · ' : ''}${s.qty} шт.</p>
-    <strong class="price">${money(s.price)} <span>/ шт.</span></strong>
+    <h3>${esc(s.name)}</h3><p class="hint">${s.spec ? esc(s.spec)+' · ' : ''}${s.qty} ${esc(s.unit || 'шт.')}</p>
+    <strong class="price">${money(s.price)} <span>/ ${esc(s.unit || 'шт.')}</span></strong>
     <p class="stock-supplier">${withLink?link('nursery/'+n.id,esc(db.people[n.id])):''}</p>
     ${btn('newlot','Запросить поставку',s.name)}
     ${withBookmark ? productBookmark({plant:s,nursery:n}) : ''}</article>`;
@@ -715,5 +726,14 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.op)r
   if(op==='rides')data.kind=v.kind;if(op==='message'){data.lot=v.id;data.seller=v.seller;if(data.photo.size>1300000)throw new Error('Фото должно быть меньше 1,3 МБ');data.photo=data.photo.size?await fileURL(data.photo):''}await api(op,data);db=await api('state');render();if(view!==v||!modal.open)return;if(op==='message'){f.reset();paintThread()}else if(op==='offers'){offerTab='quotes';details(v.id);notify('Предложение сохранено')}else{if(op==='lots'){query=city=group='';sort='new'}else route='';go(op==='rides'?'rides':'feed');notify('Объявление опубликовано')}}catch(e){fail(e)}finally{send.disabled=false}});
 let polling=false;
 async function poll(){if(!db||polling||document.hidden)return;polling=true;const mark=epoch,currentToken=token;try{const state=await api('state');if(mark!==epoch||currentToken!==token)return;db=state;chrome();if(view?.type==='chat'&&modal.open){paintThread();const c=db.chats.find(c=>c.lot===view.id&&c.seller===view.seller);if(c&&unread(c)){await api('read',{lot:view.id,seller:view.seller});for(const m of c.messages)if(m.from!==db.me)m.read=true;chrome()}}else if(page==='notifications')notifications();else if(page==='inbox'&&!globalThis.pagesAccount)inbox();else if(page==='feed'&&!modal.open)results()}catch{/* Следующая синхронизация повторит запрос. */}finally{polling=false}}
+if(catalogPreviewRequested){
+  try {
+    const {loadCatalogPreview} = await import(new URL('catalog-api.js',dendroAssets));
+    catalogPreview = await loadCatalogPreview();
+  } catch {
+    catalogPreview = {nurseries:[],people:{}};
+    catalogPreviewFailed = true;
+  }
+}
 try{if(token){try{db=await api('state')}catch(e){if(e.status!==401)throw e}}if(!db)await login(sessionStorage.ormanProfile||'nursery');render();setInterval(poll,3500);window.addEventListener('focus',poll)}catch(e){main.textContent='Не удалось загрузить биржу: '+e.message+'. Обновите страницу.'}
 </script></body></html>
