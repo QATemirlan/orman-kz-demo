@@ -50,6 +50,7 @@ const companyRoutes = [
   [new RegExp('^/api/v1/companies/' + companyId + '/members/' + companyId + '$','i'), ['PATCH', 'DELETE']],
   [new RegExp('^/api/v1/companies/' + companyId + '/invitations$','i'), ['POST']],
   [new RegExp('^/api/v1/companies/' + companyId + '/invitations/' + companyId + '$','i'), ['DELETE']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/review$','i'), ['GET', 'POST']],
 ];
 const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js', '/assets/dendro/company-api.js', '/assets/dendro/listing-api.js', '/assets/dendro/trading-api.js', '/assets/dendro/chat-api.js', '/assets/dendro/moderation-api.js']);
 const assetTypes = {
