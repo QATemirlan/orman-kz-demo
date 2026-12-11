@@ -3,10 +3,11 @@ const { createRequire } = require('node:module');
 const { devices, expect, test } = require('@playwright/test');
 const { startAccountPreview } = require('../support/account-preview.cjs');
 
-test.describe('buyer requests and supplier quotes in browser workspaces', () => {
+test.describe('complete platform workflow in isolated workspaces', () => {
   test.skip(!process.env.DENDRO_ACCOUNT_BROWSER_TEST, 'Requires isolated PostgreSQL CI');
 
-  test('uses private quotes and persisted WebSocket chat across desktop and mobile', async ({ browser }) => {
+  test('registers, moderates and trades through catalog, quotes and chat in both themes', async ({ browser }) => {
+    test.setTimeout(55000);
     const pg = createRequire(require.resolve('../../backend/package.json'))('pg');
     const { readLocalDatabaseUrl } = await import('../../backend/src/config.js');
     const { createToken, tokenDigest } = await import('../../backend/src/auth/crypto.js');
@@ -15,6 +16,7 @@ test.describe('buyer requests and supplier quotes in browser workspaces', () => 
     const buyerContext = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: preview.origin });
     const supplierContext = await browser.newContext({ ...devices['Pixel 7'], ignoreHTTPSErrors: true, baseURL: preview.origin });
     const guestContext = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: preview.origin });
+    const staffContext = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: preview.origin });
     const password = 'synthetic trading browser password';
     const title = 'Закупка браузерных тестов';
 
@@ -42,17 +44,88 @@ test.describe('buyer requests and supplier quotes in browser workspaces', () => 
       await form.getByRole('button', { name: 'Создать компанию' }).click();
       await expect(page.getByRole('heading', { name: 'Тестовая сторона · ' + side })).toBeVisible();
       const id = await page.locator('[data-company-select]').inputValue();
-      await db.query("UPDATE dendro.companies SET status = 'verified' WHERE id = $1", [id]);
-      await page.reload();
+      const review = page.locator('[data-company-review]');
+      await review.getByRole('button', { name: 'Отправить профиль на проверку' }).click();
+      await expect(review).toContainText('Профиль на проверке');
       return id;
     }
 
     try {
       await db.connect();
+      const { rows: [moderator] } = await db.query('INSERT INTO dendro.auth_users (mfa_required) VALUES (true) RETURNING id');
+      await db.query('INSERT INTO dendro.platform_moderators (user_id) VALUES ($1)', [moderator.id]);
+      const token = createToken();
+      await db.query(`
+        INSERT INTO dendro.auth_sessions (token_hash, user_id, expires_at, assurance)
+        VALUES ($1, $2, now() + interval '1 hour', 'mfa')
+      `, [tokenDigest(token), moderator.id]);
+      await staffContext.addCookies([{ name: '__Host-dendro-session', value: token, url: preview.origin,
+        secure: true, httpOnly: true, sameSite: 'Strict' }]);
       const buyer = await buyerContext.newPage();
       const supplier = await supplierContext.newPage();
+      const moderatorPage = await staffContext.newPage();
+      const guest = await guestContext.newPage();
       const buyerId = await registerCompany(buyer, 'buyer', '991240000142');
       const supplierId = await registerCompany(supplier, 'supplier', '991240000152');
+      await moderatorPage.goto('/?account=api#profile');
+      const moderatorPanel = moderatorPage.locator('[data-moderation]');
+      async function approve(kind, subject) {
+        const card = moderatorPanel.locator('[data-review-kind="' + kind + '"]').filter({ hasText: subject });
+        await card.getByLabel('Причина решения').fill('Одобрено после сквозной проверки');
+        await card.getByRole('button', { name: 'Одобрить', exact: true }).click();
+        await expect(card).toHaveCount(0);
+      }
+      await approve('company', 'Тестовая сторона · buyer');
+      await approve('company', 'Тестовая сторона · supplier');
+      await Promise.all([buyer.reload(), supplier.reload()]);
+      await expect(buyer.locator('[data-company-current]')).toContainText('Подтверждена');
+      await expect(supplier.locator('[data-company-current]')).toContainText('Подтверждена');
+
+      const listing = supplier.locator('[data-listing-form]');
+      await listing.getByLabel('Количество', { exact: true }).fill('8');
+      await listing.getByLabel('Цена за единицу, ₸').fill('6123,40');
+      await listing.getByRole('button', { name: 'Создать предложение' }).click();
+      const listingCard = supplier.locator('[data-listing-entry]');
+      await expect(listingCard).toContainText('Черновик');
+      await listingCard.getByRole('button', { name: 'На модерацию' }).click();
+      await expect(listingCard).toContainText('На проверке');
+
+      await guest.goto('/?catalog=api#catalog');
+      await expect(guest.locator('.market-product').first()).toBeVisible();
+      const approvedPrice = /6\s123,4/;
+      await expect(guest.locator('.market-product-price').filter({ hasText: approvedPrice })).toHaveCount(0);
+      await moderatorPage.reload();
+      await approve('listing', 'Тестовая сторона · supplier');
+      await guest.reload();
+      await expect(guest.locator('.market-product-price').filter({ hasText: approvedPrice })).toBeVisible();
+      const html = guest.locator('html');
+      await expect(html).toHaveAttribute('data-theme', 'light');
+      const light = await html.evaluate(node => getComputedStyle(node).getPropertyValue('--surface').trim());
+      await guest.locator('#market-menu summary').click();
+      await guest.locator('#theme').click();
+      await expect(html).toHaveAttribute('data-theme', 'dark');
+      const dark = await html.evaluate(node => getComputedStyle(node).getPropertyValue('--surface').trim());
+      expect(dark).not.toBe(light);
+      await expect(guest.locator('.market-product-price').filter({ hasText: approvedPrice })).toBeVisible();
+      await guest.reload();
+      await expect(html).toHaveAttribute('data-theme', 'dark');
+
+      await expect(supplier.locator('html')).toHaveAttribute('data-theme', 'light');
+      expect(await supplier.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(supplier.viewportSize().width);
+      await supplier.locator('#market-menu summary').click();
+      await supplier.locator('#theme').click();
+      await expect(supplier.locator('html')).toHaveAttribute('data-theme', 'dark');
+      const viewport = supplier.viewportSize().width;
+      const mobileLayout = await supplier.evaluate(width => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        overflow: Array.from(document.querySelectorAll('body *'))
+          .filter(node => node.getBoundingClientRect().right > width + 1)
+          .slice(0, 20)
+          .map(node => [node.tagName, typeof node.className === 'string' ? node.className : '', Math.round(node.getBoundingClientRect().right)]),
+      }), viewport);
+      expect(mobileLayout.scrollWidth, JSON.stringify(mobileLayout.overflow)).toBeLessThanOrEqual(viewport);
+      await expect(supplier.locator('[data-listing-form]')).toBeVisible();
+
       const form = buyer.locator('[data-buyer-request]');
       await form.getByLabel('Название заявки').fill(title);
       await form.getByLabel('Принимать частичные предложения').check();
@@ -74,18 +147,16 @@ test.describe('buyer requests and supplier quotes in browser workspaces', () => 
       const subject = items.find(item => item.title === title);
       expect((await supplierContext.request.get('/api/v1/requests/' + subject.id)).status()).toBe(404);
 
-      const { rows: [moderator] } = await db.query('INSERT INTO dendro.auth_users (mfa_required) VALUES (true) RETURNING id');
-      await db.query('INSERT INTO dendro.platform_moderators (user_id) VALUES ($1)', [moderator.id]);
-      const token = createToken();
-      await db.query(`
-        INSERT INTO dendro.auth_sessions (token_hash, user_id, expires_at, assurance)
-        VALUES ($1, $2, now() + interval '1 hour', 'mfa')
-      `, [tokenDigest(token), moderator.id]);
-      const approved = await fetch(preview.apiOrigin + '/api/v1/admin/request-reviews/' + subject.id + '/decision', {
-        method: 'POST', headers: { Origin: preview.origin, Cookie: '__Host-dendro-session=' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ version: subject.version, decision: 'approved', reason: 'Синтетический сценарий' }),
-      });
-      expect(approved.status).toBe(200);
+      await moderatorPage.reload();
+      await approve('request', title);
+      const summary = await guestContext.request.get('/api/v1/requests/' + subject.id);
+      expect(summary.status()).toBe(200);
+      expect(Object.keys((await summary.json()).request).sort()).toEqual(
+        ['categoryCodes', 'id', 'regionCode', 'requiredBy', 'title']);
+      const available = await supplierContext.request.get('/api/v1/requests/' + subject.id);
+      expect((await available.json()).request.items).toHaveLength(2);
+      expect((await supplierContext.request.get('/api/v1/companies/' + buyerId + '/requests')).status()).toBe(404);
+      expect((await buyerContext.request.get('/api/v1/companies/' + supplierId + '/listings')).status()).toBe(404);
 
       await supplier.reload();
       await supplier.locator('[data-request-for-quote]').selectOption(subject.id);
@@ -157,7 +228,7 @@ test.describe('buyer requests and supplier quotes in browser workspaces', () => 
       await expect(supplierChat.getByRole('status')).toHaveText('Доступ к переписке отозван.');
       await expect(supplierChat.getByRole('log')).not.toContainText('Дополнение после выхода поставщика');
     } finally {
-      await Promise.all([buyerContext.close(), supplierContext.close(), guestContext.close()]);
+      await Promise.all([buyerContext.close(), supplierContext.close(), guestContext.close(), staffContext.close()]);
       await preview.close();
       await db.end();
     }
