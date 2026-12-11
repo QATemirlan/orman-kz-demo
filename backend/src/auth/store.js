@@ -126,14 +126,20 @@ export function createAuthStore(pool) {
     },
 
     async issuePasswordReset(contact, digest, lifetimeSeconds) {
-      const result = await pool.query(`
-        INSERT INTO dendro.auth_challenges (token_hash, purpose, kind, address, user_id, expires_at)
-        SELECT $1, 'reset_password', c.kind, c.address, u.id, now() + make_interval(secs => $4)
-        FROM dendro.auth_contacts c JOIN dendro.auth_users u ON u.id = c.user_id
-        WHERE c.kind = $2 AND c.address = $3 AND u.disabled_at IS NULL
-        RETURNING token_hash
-      `, [digest, contact.kind, contact.address, lifetimeSeconds]);
-      return result.rowCount === 1;
+      return transaction(async client => {
+        const { rows: [account] } = await client.query(`
+          SELECT u.id FROM dendro.auth_contacts c
+          JOIN dendro.auth_users u ON u.id = c.user_id
+          JOIN dendro.auth_passwords p ON p.user_id = u.id
+          WHERE c.kind = $1 AND c.address = $2 AND u.disabled_at IS NULL FOR UPDATE OF p
+        `, [contact.kind, contact.address]);
+        if (!account) return false;
+        await client.query(`
+          INSERT INTO dendro.auth_challenges (token_hash, purpose, kind, address, user_id, expires_at)
+          VALUES ($1, 'reset_password', $2, $3, $4, now() + make_interval(secs => $5))
+        `, [digest, contact.kind, contact.address, account.id, lifetimeSeconds]);
+        return true;
+      });
     },
 
     async findPasswordReset(digest) {
@@ -147,7 +153,7 @@ export function createAuthStore(pool) {
 
     async completePasswordReset(userId, digest, passwordHash) {
       return transaction(async client => {
-        await lockCredential(client, userId);
+        if (!(await lockCredential(client, userId)).rowCount) return false;
         const consumed = await client.query(`
           UPDATE dendro.auth_challenges c SET consumed_at = now()
           FROM dendro.auth_users u
