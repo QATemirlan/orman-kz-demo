@@ -1,15 +1,19 @@
 import { createApp } from './app.js';
-import { readConfig } from './config.js';
+import { readConfig, readTestAuthConfig } from './config.js';
+import { createTestMessageAdapter } from './auth/messages.js';
 
 let config;
+let auth;
 try {
   config = readConfig();
+  const testAuth = readTestAuthConfig(process.env, config.host);
+  if (testAuth) auth = { ...testAuth, messageAdapter: createTestMessageAdapter() };
 } catch (error) {
   process.stderr.write(`${error.message}\n`);
   process.exit(1);
 }
 
-const app = createApp({ databaseUrl: config.databaseUrl, logger: true });
+const app = createApp({ databaseUrl: config.databaseUrl, logger: true, auth });
 
 try {
   await app.listen({ host: config.host, port: config.port });

@@ -41,3 +41,25 @@ export function readConfig(env = process.env) {
     databaseUrl: readDatabaseUrl(env, 'DATABASE_URL').href,
   };
 }
+
+export function readTestAuthConfig(env, host) {
+  if (env.AUTH_MESSAGE_TRANSPORT === undefined) return null;
+  if (env.AUTH_MESSAGE_TRANSPORT !== 'memory' || env.NODE_ENV === 'production' ||
+      !['127.0.0.1', '::1'].includes(host)) {
+    throw new Error('The AUTH-001 test transport requires a loopback development server');
+  }
+  let origin;
+  try {
+    origin = new URL(env.AUTH_ORIGIN);
+  } catch {
+    throw new Error('AUTH_ORIGIN must be an HTTPS origin');
+  }
+  if (origin.protocol !== 'https:' || origin.href !== `${origin.origin}/`) {
+    throw new Error('AUTH_ORIGIN must be an HTTPS origin');
+  }
+  if (!env.AUTH_RATE_LIMIT_SECRET || Buffer.byteLength(env.AUTH_RATE_LIMIT_SECRET) < 32) {
+    throw new Error('AUTH_RATE_LIMIT_SECRET must contain at least 32 bytes');
+  }
+  readLocalDatabaseUrl(env, 'DATABASE_URL', ['dendro_dev', 'dendro_ci']);
+  return { origin: origin.origin, rateLimitSecret: env.AUTH_RATE_LIMIT_SECRET };
+}

@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
 import { createPool } from './database.js';
+import { authRoutes } from './auth/routes.js';
 
 const readinessQuery = `
   SELECT
@@ -8,12 +9,18 @@ const readinessQuery = `
     (SELECT code FROM dendro.plant_categories LIMIT 1)
 `;
 
-export function createApp({ databaseUrl, logger = false }) {
-  const app = Fastify({ logger });
+export function createApp({ databaseUrl, logger = false, auth }) {
+  const app = Fastify({
+    logger,
+    bodyLimit: 4096,
+    disableRequestLogging: Boolean(auth),
+    ajv: { customOptions: { coerceTypes: false, removeAdditional: false } },
+  });
   const pool = createPool(databaseUrl);
 
   pool.on('error', () => app.log.warn('Idle PostgreSQL connection failed'));
   app.addHook('onClose', () => pool.end());
+  if (auth) app.register(authRoutes, { ...auth, pool, prefix: '/api/v1' });
 
   app.get('/api/v1/health/live', async () => ({ status: 'ok' }));
 
