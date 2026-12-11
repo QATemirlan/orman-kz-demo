@@ -4,6 +4,8 @@ const cookieName = '__Host-dendro-session';
 const cookieOptions = 'Path=/; Secure; HttpOnly; SameSite=Strict';
 const validToken = new RegExp(tokenPattern);
 
+export const uuidField = { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' };
+
 export function bodySchema(properties) {
   return { body: { type: 'object', required: Object.keys(properties), properties, additionalProperties: false } };
 }

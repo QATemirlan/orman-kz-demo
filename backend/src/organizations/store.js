@@ -52,6 +52,8 @@ export async function updateCompany(pool, companyId, userId, input) {
     if (!company) return { error: 'not_found' };
     if (!['owner', 'manager'].includes(company.role)) return { error: 'forbidden' };
     if (company.status !== 'draft') return { error: 'company_not_editable' };
+    const review = await client.query("SELECT 1 FROM dendro.company_reviews WHERE company_id = $1 AND status = 'pending'", [companyId]);
+    if (review.rowCount) return { error: 'company_not_editable' };
     if (!(input.buyer ?? company.buyer) && !(input.supplier ?? company.supplier)) return { error: 'invalid_capabilities' };
 
     const { rows: [result] } = await client.query(`
