@@ -31,6 +31,8 @@ const companyRoutes = [
   [/^\/api\/v1\/plants$/, ['GET']],
   [/^\/api\/v1\/reference\/units$/, ['GET']],
   [/^\/api\/v1\/requests$/, ['GET']],
+  [new RegExp('^/api/v1/companies/' + companyId + '/conversations$','i'), ['GET', 'POST']],
+  [new RegExp('^/api/v1/conversations/' + companyId + '/messages$','i'), ['GET']],
   [new RegExp('^/api/v1/requests/' + companyId + '$','i'), ['GET']],
   [new RegExp('^/api/v1/requests/' + companyId + '/(submit|close)$','i'), ['POST']],
   [new RegExp('^/api/v1/companies/' + companyId + '/(requests|quotes)$','i'), ['GET', 'POST']],
@@ -47,7 +49,7 @@ const companyRoutes = [
   [new RegExp('^/api/v1/companies/' + companyId + '/invitations$','i'), ['POST']],
   [new RegExp('^/api/v1/companies/' + companyId + '/invitations/' + companyId + '$','i'), ['DELETE']],
 ];
-const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js', '/assets/dendro/company-api.js', '/assets/dendro/listing-api.js', '/assets/dendro/trading-api.js']);
+const moduleAssets = new Set(['/assets/dendro/catalog-api.js', '/assets/dendro/account-api.js', '/assets/dendro/company-api.js', '/assets/dendro/listing-api.js', '/assets/dendro/trading-api.js', '/assets/dendro/chat-api.js']);
 const assetTypes = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
@@ -96,6 +98,43 @@ function forwardPreview(req, res, port, authRoute = false) {
   }
 }
 
+const previewSocketPath = new RegExp('^/api/v1/conversations/' + companyId + '/socket$', 'i');
+
+function forwardSocket(req, socket, head, port) {
+  if (req.method !== 'GET' || req.url.length > 512 || !previewSocketPath.test(req.url.split('?')[0])) {
+    socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    return;
+  }
+  const headers = { Connection: 'Upgrade', Upgrade: 'websocket' };
+  for (const name of ['cookie', 'origin', 'sec-websocket-key', 'sec-websocket-version']) {
+    if (req.headers[name] !== undefined) headers[name] = req.headers[name];
+  }
+  const upstream = http.request({ hostname: '127.0.0.1', port, path: req.url, method: 'GET', headers });
+  socket.on('error', () => upstream.destroy());
+  socket.once('close', () => upstream.destroy());
+  upstream.setTimeout(4000, () => upstream.destroy());
+  upstream.on('error', () => socket.destroy());
+  upstream.on('response', response => {
+    socket.end(`HTTP/1.1 ${response.statusCode} ${response.statusMessage}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    response.resume();
+  });
+  upstream.on('upgrade', (response, upstreamSocket, upstreamHead) => {
+    upstreamSocket.setTimeout(0);
+    socket.once('close', () => upstreamSocket.destroy());
+    upstreamSocket.on('error', () => socket.destroy());
+    const handshake = ['HTTP/1.1 101 Switching Protocols'];
+    for (let i = 0; i < response.rawHeaders.length; i += 2) {
+      handshake.push(response.rawHeaders[i] + ': ' + response.rawHeaders[i + 1]);
+    }
+    socket.write(handshake.join('\r\n') + '\r\n\r\n');
+    if (upstreamHead.length) socket.write(upstreamHead);
+    if (head.length) upstreamSocket.write(head);
+    socket.pipe(upstreamSocket);
+    upstreamSocket.pipe(socket);
+  });
+  upstream.end();
+}
+
 function createStorefrontServer({ catalogApiPort, authApiPort, tls } = {}) {
   const catalog = previewPort(catalogApiPort, 'DENDRO_CATALOG_API_PORT');
   const auth = previewPort(authApiPort, 'DENDRO_ACCOUNT_API_PORT');
@@ -114,7 +153,9 @@ function createStorefrontServer({ catalogApiPort, authApiPort, tls } = {}) {
     }
     serveStatic(req, res, path, catalog);
   };
-  return tls ? https.createServer({ ...tls, requestTimeout: 15000 }, handle) : http.createServer(handle);
+  const server = tls ? https.createServer({ ...tls, requestTimeout: 15000 }, handle) : http.createServer(handle);
+  if (auth) server.on('upgrade', (req, socket, head) => forwardSocket(req, socket, head, auth));
+  return server;
 }
 
 function serveStatic(req, res, path, catalogApiPort) {

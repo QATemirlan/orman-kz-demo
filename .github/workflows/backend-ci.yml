@@ -17,6 +17,7 @@ on:
       - tests/specs/listing-api.spec.cjs
       - tests/specs/trading-api.spec.cjs
       - assets/dendro/trading-api.js
+      - assets/dendro/chat-api.js
       - tests/support/account-preview.cjs
       - tests/playwright.config.cjs
       - .github/workflows/backend-ci.yml
@@ -36,6 +37,7 @@ on:
       - tests/specs/listing-api.spec.cjs
       - tests/specs/trading-api.spec.cjs
       - assets/dendro/trading-api.js
+      - assets/dendro/chat-api.js
       - tests/support/account-preview.cjs
       - tests/playwright.config.cjs
       - .github/workflows/backend-ci.yml

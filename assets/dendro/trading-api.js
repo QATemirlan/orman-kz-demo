@@ -1,4 +1,5 @@
 import { accountRequest } from './account-api.js';
+import { createChatPanel } from './chat-api.js';
 import { catalogPlants, dateInput } from './listing-api.js';
 
 const vocabulary = {
@@ -68,7 +69,7 @@ function until(value) {
   return date.toISOString();
 }
 
-function quoteSummary(container, quotes, text, canWithdraw) {
+function quoteSummary(container, quotes, text, canWithdraw, chat) {
   container.replaceChildren();
   if (!quotes.length) addText(container, 'p', text.empty);
   for (const quote of quotes) {
@@ -80,13 +81,14 @@ function quoteSummary(container, quotes, text, canWithdraw) {
       new Date(quote.deliveryBy).toLocaleDateString());
     for (const item of quote.items) addText(row, 'p', item.line + ' · ' + item.quantity + ' × ' + item.priceKzt + ' ₸');
     if (quote.note) addText(row, 'p', quote.note);
+    chat?.attach(row, quote.id);
     if (quote.withdrawnAt) addText(row, 'p', text.withdrawn);
     else if (canWithdraw) canWithdraw(row, quote);
     container.append(row);
   }
 }
 
-function renderBuyer(root, company, regions, lang, text) {
+function renderBuyer(root, company, regions, lang, text, chat) {
   const base = '/companies/' + company.id + '/requests';
   root.insertAdjacentHTML('beforeend', `<h4>${text.requests}</h4>
     <form data-buyer-request>
@@ -174,7 +176,7 @@ function renderBuyer(root, company, regions, lang, text) {
       const incoming = document.createElement('div');
       incoming.dataset.receivedQuotes = '';
       button(card, text.inbox, feedback, text.failure, async () => {
-        quoteSummary(incoming, await collection(base + '/' + entry.id + '/quotes'), text);
+        quoteSummary(incoming, await collection(base + '/' + entry.id + '/quotes'), text, null, chat);
       });
       card.append(incoming);
       list.append(card);
@@ -216,7 +218,7 @@ function renderBuyer(root, company, regions, lang, text) {
   }).catch(() => { feedback.textContent = text.failure; });
 }
 
-function renderSupplier(root, company, lang, text) {
+function renderSupplier(root, company, lang, text, chat) {
   const base = '/companies/' + company.id + '/quotes';
   root.insertAdjacentHTML('beforeend', `<h4>${text.quotes}</h4>
     <label>${text.request}<select data-request-for-quote></select></label>
@@ -231,7 +233,7 @@ function renderSupplier(root, company, lang, text) {
     quoteSummary(sent, await collection(base), text, (container, quote) => button(container, text.withdraw, feedback, text.failure, async () => {
       await accountRequest(base + '/' + quote.id + '/withdraw', {});
       await loadQuotes();
-    }));
+    }), chat);
   }
 
   selection.onchange = async () => {
@@ -304,14 +306,15 @@ export function renderTrading(parent, company, regions, lang) {
     if (buyer) addText(parent, 'p', text.needVerified);
     return;
   }
+  const chat = createChatPanel(parent, company, lang);
   if (buyer) {
     const buyerPanel = document.createElement('section');
     parent.append(buyerPanel);
-    renderBuyer(buyerPanel, company, regions, lang, text);
+    renderBuyer(buyerPanel, company, regions, lang, text, chat);
   }
   if (supplier) {
     const supplierPanel = document.createElement('section');
     parent.append(supplierPanel);
-    renderSupplier(supplierPanel, company, lang, text);
+    renderSupplier(supplierPanel, company, lang, text, chat);
   }
 }
