@@ -113,3 +113,7 @@
 В финальном ревью выявлен риск чтения устаревшего состава владельцев при `REPEATABLE READ`. Миграция ORG-002 теперь изменяет строку компании при снятии роли владельца. Добавлены проверки повторяемого чтения и прав владельца другой компании.
 
 Повторный CI на базе `main` перед объединением AUTH-002 и ORG-001 [AUTH-002 backend](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48851659138), [AUTH-002 демо](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48851658617), [ORG-001 backend](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48854070375) и [ORG-001 демо](https://github.com/QATemirlan/orman-kz-demo/actions/runs/48854070354).
+
+## CAT-001 · Каталог PostgreSQL
+
+Сценарии CAT-001 проходят через HTTP-обработчики Fastify и ограничения PostgreSQL. Проверяются пагинация, поиск на русском и казахском, синонимы, варианты, скрытые записи, валидация, дубли и права DB-роли. Результаты привязаны к GitHub Actions PR. Публичная витрина пока использует свой источник данных.

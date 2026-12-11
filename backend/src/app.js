@@ -2,12 +2,16 @@ import Fastify from 'fastify';
 import { createPool } from './database.js';
 import { authRoutes } from './auth/routes.js';
 import { organizationRoutes } from './organizations/routes.js';
+import { catalogRoutes } from './catalog/routes.js';
 
 const readinessQuery = `
   SELECT
     (SELECT code FROM dendro.regions LIMIT 1),
     (SELECT code FROM dendro.units LIMIT 1),
-    (SELECT code FROM dendro.plant_categories LIMIT 1)
+    (SELECT code FROM dendro.plant_categories LIMIT 1),
+    (SELECT id FROM dendro.public_plants LIMIT 1),
+    (SELECT id FROM dendro.public_plant_aliases LIMIT 1),
+    (SELECT id FROM dendro.public_plant_variants LIMIT 1)
 `;
 
 export function createApp({ databaseUrl, logger = false, auth }) {
@@ -25,6 +29,8 @@ export function createApp({ databaseUrl, logger = false, auth }) {
     app.register(authRoutes, { ...auth, pool, prefix: '/api/v1' });
     app.register(organizationRoutes, { ...auth, pool, prefix: '/api/v1' });
   }
+
+  app.register(catalogRoutes, { pool, prefix: '/api/v1' });
 
   app.get('/api/v1/health/live', async () => ({ status: 'ok' }));
 

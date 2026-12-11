@@ -22,12 +22,25 @@ try {
         ('DEMO-PLANTS', NULL, 'Тестовые растения', 'Сынақ өсімдіктері'),
         ('DEMO-CONIFERS', 'DEMO-PLANTS', 'Тестовые хвойные', 'Сынақ қылқанжапырақтылары')
       ON CONFLICT (code) DO NOTHING;
+      INSERT INTO dendro.plants (id, category_code, name_ru, name_kk, botanical_name, status) VALUES
+        ('00000000-0000-4000-8000-000000000101', 'DEMO-CONIFERS', 'Тестовая сосна', 'Сынақ қарағайы', 'Pinus testiana', 'published'),
+        ('00000000-0000-4000-8000-000000000102', 'DEMO-PLANTS', 'Тестовая яблоня', 'Сынақ алмасы', 'Malus testiana', 'published'),
+        ('00000000-0000-4000-8000-000000000103', 'DEMO-PLANTS', 'Тестовый черновик', 'Сынақ нобайы', NULL, 'draft')
+      ON CONFLICT (id) DO NOTHING;
+      INSERT INTO dendro.plant_aliases (plant_id, language, name) VALUES
+        ('00000000-0000-4000-8000-000000000101', 'ru', 'Сосна пример'),
+        ('00000000-0000-4000-8000-000000000103', 'ru', 'Закрытый синоним')
+      ON CONFLICT DO NOTHING;
+      INSERT INTO dendro.plant_variants (plant_id, cultivar, min_height_cm, max_height_cm, root_type, unit_code, archived) VALUES
+        ('00000000-0000-4000-8000-000000000101', 'Тестовый компакт', 25, 50, 'container', 'DEMO-PIECE', false),
+        ('00000000-0000-4000-8000-000000000101', 'Архивный сорт', NULL, NULL, NULL, 'DEMO-PIECE', true)
+      ON CONFLICT DO NOTHING;
       COMMIT;
     `);
   } finally {
     await client.end();
   }
-  process.stdout.write('Synthetic reference data ready\n');
+  process.stdout.write('Synthetic reference data and catalog ready\n');
 } catch {
   process.stderr.write('Seed failed. Check the migrated loopback development or CI database.\n');
   process.exitCode = 1;
