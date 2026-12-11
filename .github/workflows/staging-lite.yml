@@ -40,6 +40,13 @@ jobs:
           printf 'DENDRO_LITE_CPUSET=%s\n' "${affinity%%[-,]*}" >> "$GITHUB_ENV"
       - name: Build the release bundle
         run: bash staging/vps/build-bundle.sh "$RUNNER_TEMP/bundle"
+      - name: Start independent demo on the same logical CPU
+        run: |
+          revision=$(cat "$RUNNER_TEMP/bundle/revision")
+          docker run -d --name dendro-lite-ci-demo --memory 192m --cpus 0.20 --cpuset-cpus "$DENDRO_LITE_CPUSET" \
+            -p 127.0.0.1:4490:3000 "dendro-stage-lite-web:$revision" node server.js
+          curl --retry 8 --retry-delay 1 --retry-all-errors --max-time 5 \
+            --silent --show-error --fail http://127.0.0.1:4490/ >/dev/null
       - name: Verify preflight and activate synthetic staging
         run: |
           sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh preflight
@@ -54,6 +61,7 @@ jobs:
           sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh moderator
           bash staging/vps/ci-tunnel.sh npm --prefix tests test -- staging-lite.spec.cjs trading-api.spec.cjs
           bash staging/vps/check-limits.sh
+          curl --silent --show-error --fail --max-time 5 http://127.0.0.1:4490/ >/dev/null
       - name: Verify backup, rejected release, restore and rollback
         run: |
           manage=(sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh)
@@ -92,15 +100,17 @@ jobs:
           "${manage[@]}" monitor
       - name: Stop staging while another Docker service remains available
         run: |
-          revision=$(cat "$RUNNER_TEMP/bundle/revision")
-          docker run --rm -d --name dendro-lite-ci-demo --memory 192m -p 127.0.0.1:4490:3000 \
-            "dendro-stage-lite-web:$revision" node server.js
+          manage=(sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh)
           verify_demo() {
-            curl --retry 8 --retry-connrefused --silent --show-error --fail http://127.0.0.1:4490/ >/dev/null
+            curl --silent --show-error --fail --max-time 5 http://127.0.0.1:4490/ >/dev/null
           }
           verify_demo
-          sudo --preserve-env=DENDRO_LITE_ROOT,DENDRO_LITE_CPUSET bash staging/vps/manage.sh stop
+          "${manage[@]}" stop
           test -z "$(docker ps -q --filter label=com.docker.compose.project=dendro-stage-lite)"
+          verify_demo
+          "${manage[@]}" start
+          verify_demo
+          "${manage[@]}" stop
           verify_demo
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -112,6 +122,7 @@ jobs:
       - name: Print bounded staging diagnostics on failure
         if: failure()
         run: |
+          if docker inspect dendro-lite-ci-demo >/dev/null 2>&1; then docker logs --tail 20 dendro-lite-ci-demo; fi
           for id in $(docker ps -aq --filter label=com.docker.compose.project=dendro-stage-lite); do
             docker inspect --format '{{.Name}} {{.State.Status}} OOM={{.State.OOMKilled}} {{json .State.Health}}' "$id"
             docker logs --tail 35 "$id"
