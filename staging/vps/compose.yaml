@@ -9,9 +9,9 @@ x-node-limits: &node-limits
   pids_limit: 80
   read_only: true
   tmpfs:
-    - /tmp:size=16777216,mode=1777
+    - '/tmp:size=16777216,mode=1777'
   cap_drop: [ALL]
-  security_opt: [no-new-privileges:true]
+  security_opt: ['no-new-privileges:true']
   environment:
     NODE_OPTIONS: --max-old-space-size=96
   logging: &rotating-logs
