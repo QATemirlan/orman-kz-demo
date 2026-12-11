@@ -4,17 +4,12 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import pg from 'pg';
 import { createApp } from '../src/app.js';
-import { readDatabaseUrl } from '../src/config.js';
+import { readLocalDatabaseUrl } from '../src/config.js';
 import { migrate } from '../src/migrations.js';
 
 const runFile = promisify(execFile);
-const migratorUrl = readDatabaseUrl(process.env, 'MIGRATION_DATABASE_URL');
-const appUrl = readDatabaseUrl(process.env, 'DATABASE_URL');
-
-for (const url of [migratorUrl, appUrl]) {
-  assert.equal(url.pathname, '/dendro_ci', 'Use a fresh dendro_ci database for the integration suite');
-  assert.ok(['127.0.0.1', '[::1]'].includes(url.hostname), 'Use a loopback integration database');
-}
+const migratorUrl = readLocalDatabaseUrl(process.env, 'MIGRATION_DATABASE_URL', ['dendro_ci']);
+const appUrl = readLocalDatabaseUrl(process.env, 'DATABASE_URL', ['dendro_ci']);
 
 const livePath = '/api/v1/health/live';
 const readyPath = '/api/v1/health/ready';
@@ -103,6 +98,19 @@ test('starts with an empty database and exercises migrations, readiness and data
     await assert.rejects(reader.query('CREATE TABLE dendro.denied (id integer)'), { code: '42501' });
     await assert.rejects(reader.query('CREATE TEMP TABLE denied (id integer)'), { code: '42501' });
     await assert.rejects(reader.query('SELECT name FROM dendro_migrations.migrations'), { code: '42501' });
+  });
+
+  await t.test('readiness fails after a required database grant is removed and recovers when it is restored', async () => {
+    await migrator.query('REVOKE SELECT ON dendro.units FROM dendro_app');
+    try {
+      const ready = await app.inject(readyPath);
+      assert.equal(ready.statusCode, 503);
+      assert.deepEqual(ready.json(), { status: 'unavailable' });
+      assert.equal((await app.inject(livePath)).statusCode, 200);
+    } finally {
+      await migrator.query('GRANT SELECT ON dendro.units TO dendro_app');
+    }
+    assert.equal((await app.inject(readyPath)).statusCode, 200);
   });
 });
 

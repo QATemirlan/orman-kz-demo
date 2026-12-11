@@ -1,11 +1,8 @@
 import pg from 'pg';
-import { readDatabaseUrl } from '../src/config.js';
+import { readLocalDatabaseUrl } from '../src/config.js';
 
 try {
-  const url = readDatabaseUrl(process.env, 'MIGRATION_DATABASE_URL');
-  if (!['127.0.0.1', '[::1]'].includes(url.hostname) || !['/dendro_dev', '/dendro_ci'].includes(url.pathname)) {
-    throw new Error('demo seeding is only enabled for a loopback development or CI database');
-  }
+  const url = readLocalDatabaseUrl(process.env, 'MIGRATION_DATABASE_URL', ['dendro_dev', 'dendro_ci']);
 
   const client = new pg.Client({ connectionString: url.href, connectionTimeoutMillis: 1000 });
   try {

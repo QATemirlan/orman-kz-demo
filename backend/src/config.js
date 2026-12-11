@@ -19,6 +19,16 @@ export function readDatabaseUrl(env, key) {
   return url;
 }
 
+export function readLocalDatabaseUrl(env, key, databaseNames) {
+  const url = readDatabaseUrl(env, key);
+  const database = url.pathname.slice(1);
+  if (!['127.0.0.1', '[::1]'].includes(url.hostname) ||
+      !databaseNames.includes(database) || url.search || url.hash) {
+    throw new Error(`${key} must point to an allowed loopback database without URL options`);
+  }
+  return url;
+}
+
 export function readConfig(env = process.env) {
   const host = env.HOST ?? '127.0.0.1';
   if (!host || /\s/.test(host)) {
