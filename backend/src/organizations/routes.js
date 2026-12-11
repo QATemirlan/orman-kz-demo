@@ -2,6 +2,7 @@ import { bodySchema, protectSessionRoutes, readSession } from '../auth/http.js';
 import { createAuthStore } from '../auth/store.js';
 import { isValidBin } from './bin.js';
 import { companyView, createCompany, findCompanies, findCompany, updateCompany } from './store.js';
+import { registerCompanyAccess } from './access-routes.js';
 
 const fields = {
   legalName: { type: 'string', minLength: 2, maxLength: 160 },
@@ -12,7 +13,7 @@ const fields = {
 export const uuidField = { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' };
 const companyParams = { type: 'object', required: ['companyId'], properties: { companyId: uuidField } };
 
-export async function organizationRoutes(app, { pool, origin }) {
+export async function organizationRoutes(app, { pool, origin, messageAdapter, rateLimitSecret }) {
   protectSessionRoutes(app, origin);
   const auth = createAuthStore(pool);
   app.decorateRequest('accountId', null);
@@ -30,6 +31,9 @@ export async function organizationRoutes(app, { pool, origin }) {
     }
     if (error.code === '23503' && error.constraint === 'companies_region_code_fkey') {
       return reply.code(400).send({ error: 'invalid_region' });
+    }
+    if (error.code === '23514' && error.constraint === 'company_has_owner') {
+      return reply.code(409).send({ error: 'last_owner' });
     }
     if (error.statusCode >= 400 && error.statusCode < 500) {
       return reply.code(error.statusCode).send({ error: 'invalid_request' });
@@ -70,4 +74,5 @@ export async function organizationRoutes(app, { pool, origin }) {
     }
     return { company: companyView(result.company) };
   });
+  registerCompanyAccess(app, { pool, messageAdapter, rateLimitSecret });
 }

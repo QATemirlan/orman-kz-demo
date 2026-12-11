@@ -12,6 +12,9 @@ export function createTestMessageAdapter() {
     async sendPasswordReset(message) {
       push(message);
     },
+    async sendInvitation(message) {
+      push(message);
+    },
     takeMessages: () => messages.splice(0),
   };
 }

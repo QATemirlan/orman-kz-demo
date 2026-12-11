@@ -9,6 +9,7 @@ import { migrate } from '../src/migrations.js';
 import { authScenarios } from '../test-support/auth-scenarios.js';
 import { recoveryScenarios } from '../test-support/recovery-scenarios.js';
 import { companyScenarios } from '../test-support/company-scenarios.js';
+import { companyAccessScenarios } from '../test-support/company-access-scenarios.js';
 
 const runFile = promisify(execFile);
 const migratorUrl = readLocalDatabaseUrl(process.env, 'MIGRATION_DATABASE_URL', ['dendro_ci']);
@@ -41,11 +42,11 @@ test('starts with an empty database and exercises migrations, readiness and data
 
   await t.test('serializes concurrent migration runners and becomes ready', async () => {
     const results = await Promise.all([migrate(migratorUrl.href), migrate(migratorUrl.href)]);
-    assert.deepEqual(results.map(list => list.length).sort(), [0, 4]);
+    assert.deepEqual(results.map(list => list.length).sort(), [0, 5]);
     assert.equal((await migrate(migratorUrl.href)).length, 0);
 
     const applied = await migrator.query('SELECT name FROM dendro_migrations.migrations');
-    assert.equal(applied.rowCount, 4);
+    assert.equal(applied.rowCount, 5);
 
     const ready = await app.inject(readyPath);
     assert.equal(ready.statusCode, 200);
@@ -123,6 +124,7 @@ test('starts with an empty database and exercises migrations, readiness and data
   await authScenarios(t, appUrl.href, migrator);
   await recoveryScenarios(t, appUrl.href, migrator, reader);
   await companyScenarios(t, appUrl.href, migrator, reader);
+  await companyAccessScenarios(t, appUrl.href, migrator, reader);
 });
 
 test('reports unavailability without database details when PostgreSQL cannot be reached', async t => {
