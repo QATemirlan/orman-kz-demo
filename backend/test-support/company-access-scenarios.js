@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import pg from 'pg';
 import { organizationHarness } from './organization-harness.js';
 
 export async function companyAccessScenarios(t, databaseUrl, migrator, reader) {
@@ -27,6 +28,20 @@ export async function companyAccessScenarios(t, databaseUrl, migrator, reader) {
     assert.ok(!response.body.includes(token));
     return { token, ...response.json().invitation };
   }
+
+  await t.test('a separate company owner has no access to another tenant', async () => {
+    const own = await request('POST', '/companies', {
+      ...outsider,
+      payload: { bin: '991240000023', legalName: 'Отдельная команда', regionCode: 'DEMO-ALA', buyer: true, supplier: true },
+    });
+    assert.equal(own.statusCode, 201);
+    assert.deepEqual((await request('GET', '/companies', outsider)).json(), { companies: [own.json().company] });
+    assert.equal((await request('GET', path + '/members', outsider)).statusCode, 404);
+    assert.equal((await request('PATCH', memberPath(owner), { ...outsider, payload: { role: 'buyer' } })).statusCode, 404);
+    assert.equal((await request('DELETE', memberPath(owner), outsider)).statusCode, 404);
+    assert.equal((await invite('team-owner@dendro.test', 'owner', outsider)).statusCode, 404);
+    assert.deepEqual(adapter.takeMessages(), []);
+  });
 
   await t.test('binds invitations to a verified address and consumes them once even under concurrency', async () => {
     assert.equal((await invite('team-buyer@dendro.test', 'buyer', outsider)).statusCode, 404);
@@ -95,5 +110,25 @@ export async function companyAccessScenarios(t, databaseUrl, migrator, reader) {
       'invite_accepted', 'invite_revoked', 'invited', 'member_removed', 'role_changed',
     ]);
     await assert.rejects(reader.query('SELECT * FROM dendro.company_audit'), { code: '42501' });
+  });
+
+  await t.test('ownership is consistent across repeatable-read transactions', async () => {
+    const other = new pg.Client({ connectionString: databaseUrl, connectionTimeoutMillis: 2000 });
+    await other.connect();
+    try {
+      await migrator.query("UPDATE dendro.company_members SET role = 'owner' WHERE company_id = $1 AND user_id IN ($2, $3)",
+        [company.id, owner.id, secondOwner.id]);
+      await other.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+      const previous = await other.query("SELECT user_id FROM dendro.company_members WHERE company_id = $1 AND role = 'owner'", [company.id]);
+      assert.equal(previous.rowCount, 2);
+      const demotion = "UPDATE dendro.company_members SET role = 'manager' WHERE company_id = $1 AND user_id = $2";
+      await reader.query(demotion, [company.id, owner.id]);
+      await assert.rejects(other.query(demotion, [company.id, secondOwner.id]), { code: '40001' });
+      await other.query('ROLLBACK');
+      const current = await reader.query("SELECT user_id FROM dendro.company_members WHERE company_id = $1 AND role = 'owner'", [company.id]);
+      assert.deepEqual(current.rows, [{ user_id: secondOwner.id }]);
+    } finally {
+      await other.end();
+    }
   });
 }

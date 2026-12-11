@@ -32,7 +32,8 @@ export function up(pgm) {
     LANGUAGE plpgsql SET search_path = pg_catalog AS $$
     BEGIN
       IF OLD.role = 'owner' AND NOT (TG_OP = 'UPDATE' AND NEW.role = 'owner') THEN
-        PERFORM id FROM dendro.companies WHERE id = OLD.company_id FOR UPDATE;
+        -- A changed parent row also invalidates a competing repeatable-read snapshot.
+        UPDATE dendro.companies SET legal_name = legal_name WHERE id = OLD.company_id;
         IF FOUND AND NOT EXISTS (
           SELECT 1 FROM dendro.company_members WHERE company_id = OLD.company_id
             AND role = 'owner' AND user_id <> OLD.user_id

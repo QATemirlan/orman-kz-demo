@@ -32,7 +32,7 @@ export function registerCompanyAccess(app, { pool, messageAdapter, rateLimitSecr
     if (!contact || !messageAdapter.acceptsEmail(contact.address)) return reply.code(400).send({ error: 'invalid_email' });
     const companyId = request.params.companyId.toLowerCase();
     const key = createHmac('sha256', rateLimitSecret)
-      .update(JSON.stringify(['company_invite', companyId, request.accountId])).digest();
+      .update(JSON.stringify(['company_invite', request.accountId])).digest();
     if (!await auth.allowAttempt(key, 20, 3600)) {
       return reply.header('Retry-After', '3600').code(429).send({ error: 'rate_limited' });
     }
